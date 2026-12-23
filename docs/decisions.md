@@ -19,3 +19,7 @@ The page draws the arithmetic grid and slices an exported ID order. Distances an
 ## 03 · Keep graph layers over stable slots
 
 The graph indexes storage slots. A stale version stays reachable for navigation and can consume beam capacity. Live extraction precedes the shortlist cutoff. The canonical rebuild makes a compact row store in ascending public ID order and builds a new graph over those slots. It preserves exact live state and can change approximate results. [Graph design](hnsw.md)
+
+## 04 · Attribute each target before aggregating
+
+The debugger compares the exact eligible list, the exact global prefix, the graph shortlist and the returned hits from one snapshot. It uses base-layer events to explain what happened during traversal when the trace is complete. Case replay and quality expectations are explicit. [Trace format](trace.md)

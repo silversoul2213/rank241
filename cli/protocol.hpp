@@ -59,6 +59,7 @@ private:
 };
 
 [[nodiscard]] Json parse_object(std::string_view content);
+[[nodiscard]] std::string read_text(const std::filesystem::path& path, std::size_t max_bytes);
 [[nodiscard]] Json read_object(const std::filesystem::path& path,
                                std::size_t max_bytes = max_line_bytes);
 void write_text(const std::filesystem::path& path, std::string_view content);
@@ -76,7 +77,8 @@ void write_text(const std::filesystem::path& path, std::string_view content);
 [[nodiscard]] Json hits_json(std::span<const Hit> hits);
 [[nodiscard]] Json result_json(const Collection& collection, const Query& query,
                                const SearchResult& result);
-[[nodiscard]] Json explain_exact(const Collection& collection, const Query& query);
+[[nodiscard]] Json explain_result(const Collection& collection, const Query& query,
+                                   const SearchResult& answer);
 void load_rows(Collection& collection, const std::string& path);
 void grid_pilot(const Collection& collection, const std::filesystem::path& out);
 void graph_smoke(const Arguments& args);

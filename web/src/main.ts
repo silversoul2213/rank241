@@ -159,6 +159,27 @@ function openReplay(grid: GridReplay): void {
     results.focus();
     results.scrollIntoView({ block: 'nearest' });
   });
+  const entry = element('graph-entry');
+  const openGraph = element<HTMLButtonElement>('open-graph');
+  const graphPanel = element('graph-panel');
+  entry.hidden = false;
+  let graphLoaded = false;
+  openGraph.addEventListener('click', async () => {
+    graphPanel.hidden = !graphPanel.hidden;
+    openGraph.setAttribute('aria-expanded', String(!graphPanel.hidden));
+    if (graphPanel.hidden || graphLoaded) return;
+    openGraph.disabled = true;
+    graphPanel.textContent = 'Loading native events…';
+    try {
+      const { mountGraph } = await import('./graph-replay');
+      await mountGraph(graphPanel, grid);
+      graphLoaded = true;
+    } catch (error) {
+      graphPanel.textContent = error instanceof Error ? error.message : 'Could not load graph events.';
+    } finally {
+      openGraph.disabled = false;
+    }
+  });
   new ResizeObserver(() => drawPlot(canvas, grid, state, visibleHits(grid, state))).observe(canvas);
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => performance.mark('rank241-ready')));

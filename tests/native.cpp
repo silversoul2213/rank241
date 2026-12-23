@@ -5,6 +5,7 @@
 #include <set>
 
 #include "rank241/collection.hpp"
+#include "rank241/debugger.hpp"
 #include "rank241/version.hpp"
 #include "beam.hpp"
 
@@ -138,6 +139,61 @@ void graph_test() {
             rebuilt.fingerprint(compact) != graph.fingerprint(rows), "canonical rebuild removes tombstone underfill");
 }
 
+void debugger_test() {
+    using namespace rank241;
+    constexpr std::array<Id, 5> order{1, 2, 3, 4, 5};
+    constexpr std::array<Id, 2> truth{3, 5};
+    constexpr std::array<Id, 3> approximate{1, 2, 5};
+    const auto prefix = std::span(order).first(3);
+    const auto comparison = std::get<std::vector<TargetOutcome>>(
+        compare_lists(truth, prefix, approximate, std::span(approximate).last(1)));
+    require(comparison[0].cause == "graph_shortlist_miss" && comparison[1].cause == "approximate_recovery",
+            "equal recall can miss different target IDs");
+    constexpr std::array<Id, 3> improved{1, 3, 5};
+    const auto recovery = std::get<std::vector<TargetOutcome>>(
+        compare_lists(truth, prefix, improved, truth));
+    require(recovery[0].returned && recovery[1].returned && recovery[1].cause == "approximate_recovery",
+            "approximate prefix can recover both exact targets");
+    require(std::holds_alternative<Status>(compare_lists(truth, prefix, improved, std::span(truth).first(1))),
+            "an exact target in A cannot disappear during filtering");
+
+    Collection collection({2, Metric::l2sq});
+    Hnsw graph({4, 20, 241, true});
+    std::mt19937 rng(241);
+    const auto upsert = [&](Id id) {
+        const std::vector<float> values{static_cast<float>(rng() % 9), static_cast<float>(rng() % 9)};
+        (void)std::get<Mutation>(collection.upsert({id, values, id % 3 == 0 ? std::vector<std::string>{"tag"} : std::vector<std::string>{}}));
+        graph.append(collection, static_cast<Slot>(collection.slot_count() - 1));
+    };
+    for (Id id = 0; id < 70; ++id) upsert(id);
+    for (unsigned i = 0; i < 1000; ++i) {
+        if (i % 19 == 0) (void)std::get<Mutation>(collection.erase(rng() % 70));
+        if (i % 17 == 0) upsert(rng() % 70);
+        Query query;
+        query.plan = Plan::graph_post;
+        query.k = 5;
+        query.limit = 10;
+        query.ef_search = 10 + i % 20;
+        if (i % 3 == 0) query.tag = "tag";
+        query.vector = {static_cast<float>(rng() % 9), static_cast<float>(rng() % 9)};
+        const auto untraced = std::get<SearchResult>(graph_post(collection, graph, query));
+        unsigned scores = 0;
+        const GraphObserver observer = [&](const GraphStep& step) {
+            if (step.kind == GraphEvent::score) ++scores;
+        };
+        const auto traced = std::get<SearchResult>(graph_post(collection, graph, query, &observer));
+        require(untraced.hits.size() == traced.hits.size() &&
+                untraced.counters.filter_checks == traced.counters.filter_checks &&
+                untraced.counters.distance_evaluations == scores &&
+                traced.counters.distance_evaluations == scores, "tracing preserves work and result size");
+        for (std::size_t j = 0; j < traced.hits.size(); ++j) {
+            const auto& hit = traced.hits[j];
+            require(hit.id == untraced.hits[j].id && hit.distance == untraced.hits[j].distance &&
+                    collection.row(hit.slot).live, "trace preserves sorted live results");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -145,5 +201,6 @@ int main() {
     collection_test();
     beam_test();
     graph_test();
+    debugger_test();
     return EXIT_SUCCESS;
 }

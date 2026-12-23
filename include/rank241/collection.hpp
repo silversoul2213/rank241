@@ -31,7 +31,7 @@ template <class T>
 using Result = std::variant<T, Status>;
 
 enum class Metric { l2sq, cosine };
-enum class Plan { exact_filtered, exact_post };
+enum class Plan { exact_filtered, exact_post, graph_post };
 [[nodiscard]] std::string_view name(Metric metric) noexcept;
 [[nodiscard]] std::string_view name(Plan plan) noexcept;
 
@@ -59,6 +59,7 @@ struct Query {
     std::size_t k = 10;
     Plan plan = Plan::exact_filtered;
     std::size_t limit = 40;
+    std::size_t ef_search = 80;
 };
 
 struct Hit {
@@ -76,15 +77,19 @@ struct Counters {
     std::uint64_t distance_evaluations = 0;
     std::uint64_t distinct_scored_slots = 0;
     std::uint64_t filter_checks = 0;
+    std::optional<std::uint64_t> expanded_nodes;
+    std::optional<std::uint64_t> edges_examined;
 };
 
 struct SearchResult {
     std::vector<Hit> hits;
+    std::vector<Hit> graph_shortlist;
     std::size_t eligible_count = 0;
     std::size_t shortlist_size = 0;
     std::size_t eligible_in_shortlist = 0;
     Counters counters;
     std::size_t attempts = 0;
+    std::optional<std::size_t> dead_dropped;
     std::string_view reason = "requested";
     std::string_view stop_reason = "scan_complete";
 };
@@ -118,6 +123,7 @@ public:
     [[nodiscard]] bool has_tag(Slot slot, std::string_view tag) const noexcept;
     [[nodiscard]] std::vector<Slot> ordered_live_slots() const;
     [[nodiscard]] Collection canonical_copy() const;
+    [[nodiscard]] std::string fingerprint() const;
 
     [[nodiscard]] Result<Mutation> upsert(Record record);
     [[nodiscard]] Result<Mutation> erase(Id id);

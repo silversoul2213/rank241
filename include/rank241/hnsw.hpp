@@ -24,7 +24,7 @@ struct GraphWork {
     std::uint64_t edges_examined = 0;
 };
 
-enum class GraphEvent { start, descend, expand, score, admit, reject, evict, shortlist, stop };
+enum class GraphEvent { start, descend, expand, score, admit, reject, evict, shortlist, filter, emit, stop };
 
 struct GraphStep {
     GraphEvent kind;

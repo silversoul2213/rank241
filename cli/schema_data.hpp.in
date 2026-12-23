@@ -1,0 +1,8 @@
+#pragma once
+
+#include <string_view>
+
+namespace rank241::cli {
+inline constexpr std::string_view case_schema = R"rank241(@CASE_SCHEMA@)rank241";
+inline constexpr std::string_view event_schema = R"rank241(@EVENT_SCHEMA@)rank241";
+}

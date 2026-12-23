@@ -125,7 +125,7 @@ Json parse_object(std::string_view content) {
     }
 }
 
-Json read_object(const std::filesystem::path& path, std::size_t max_bytes) {
+std::string read_text(const std::filesystem::path& path, std::size_t max_bytes) {
     std::ifstream stream(path, std::ios::binary);
     if (!stream) {
         throw Failure("open_input", "Cannot open " + path.string(), 3);
@@ -142,7 +142,11 @@ Json read_object(const std::filesystem::path& path, std::size_t max_bytes) {
     if (stream.bad() || !stream.eof()) {
         throw Failure("read_input", "Cannot read " + path.string(), 3);
     }
-    return parse_object(content);
+    return content;
+}
+
+Json read_object(const std::filesystem::path& path, std::size_t max_bytes) {
+    return parse_object(read_text(path, max_bytes));
 }
 
 void write_text(const std::filesystem::path& path, std::string_view content) {
@@ -222,14 +226,21 @@ Query parse_query(const Json& payload) {
     if (const auto plan = payload.find("plan"); plan != payload.end()) {
         if (*plan == "exact_post") {
             result.plan = Plan::exact_post;
+        } else if (*plan == "graph_post") {
+            result.plan = Plan::graph_post;
         } else if (*plan != "exact_filtered") {
-            throw Failure("invalid_plan", "Expected exact_filtered or exact_post");
+            throw Failure("invalid_plan", "Expected exact_filtered, exact_post or graph_post");
         }
     }
     result.limit = std::max(result.k, result.limit);
     if (const auto limit = payload.find("limit"); limit != payload.end()) {
         result.limit = static_cast<std::size_t>(
             as_unsigned(*limit, max_limit, "invalid_limit", "limit must be between k and 65536"));
+    }
+    result.ef_search = std::min(max_limit, 2 * result.limit);
+    if (const auto breadth = payload.find("ef_search"); breadth != payload.end()) {
+        result.ef_search = static_cast<std::size_t>(
+            as_unsigned(*breadth, max_limit, "invalid_ef_search", "ef_search must be between limit and 65536"));
     }
     return result;
 }
@@ -252,8 +263,11 @@ Json query_json(const Query& query) {
     if (query.tag) {
         encoded["tag"] = *query.tag;
     }
-    if (query.plan == Plan::exact_post) {
+    if (query.plan != Plan::exact_filtered) {
         encoded["limit"] = query.limit;
+    }
+    if (query.plan == Plan::graph_post) {
+        encoded["ef_search"] = query.ef_search;
     }
     return encoded;
 }
@@ -267,18 +281,22 @@ Json hits_json(std::span<const Hit> hits) {
 }
 
 Json result_json(const Collection& collection, const Query& query, const SearchResult& result) {
-    const bool post = query.plan == Plan::exact_post;
+    const bool post = query.plan != Plan::exact_filtered;
     Json counters{
         {"distance_evaluations", result.counters.distance_evaluations},
         {"distinct_scored_slots", result.counters.distinct_scored_slots},
         {"filter_checks", result.counters.filter_checks}, {"attempts", result.attempts},
-        {"expanded_nodes", nullptr}, {"edges_examined", nullptr},
+        {"expanded_nodes", result.counters.expanded_nodes ? Json(*result.counters.expanded_nodes) : Json(nullptr)},
+        {"edges_examined", result.counters.edges_examined ? Json(*result.counters.edges_examined) : Json(nullptr)},
     };
     auto attempts = Json::array();
     if (result.attempts) {
         attempts.push_back(Json{
             {"plan", name(query.plan)}, {"counters", counters}, {"stop_reason", result.stop_reason},
             {"limit", post ? Json(query.limit) : Json(nullptr)},
+            {"ef_search", query.plan == Plan::graph_post ? Json(query.ef_search) : Json(nullptr)},
+            {"returned", result.hits.size()}, {"shortlist_size", post ? Json(result.shortlist_size) : Json(nullptr)},
+            {"eligible_in_shortlist", post ? Json(result.eligible_in_shortlist) : Json(nullptr)},
         });
     }
     return Json{
@@ -289,11 +307,11 @@ Json result_json(const Collection& collection, const Query& query, const SearchR
         {"shortlist_size", post ? Json(result.shortlist_size) : Json(nullptr)},
         {"eligible_in_shortlist", post ? Json(result.eligible_in_shortlist) : Json(nullptr)},
         {"attempts", attempts},
+        {"dead_dropped", result.dead_dropped ? Json(*result.dead_dropped) : Json(nullptr)},
     };
 }
 
-Json explain_exact(const Collection& collection, const Query& query) {
-    const auto answer = unwrap(collection.search(query));
+Json explain_result(const Collection& collection, const Query& query, const SearchResult& answer) {
     auto ground_query = query;
     ground_query.plan = Plan::exact_filtered;
     const auto truth = unwrap(collection.search(ground_query));
@@ -323,7 +341,7 @@ Json explain_exact(const Collection& collection, const Query& query) {
     std::ostringstream summary;
     summary << answer.eligible_count << " of " << collection.size() << " eligible. "
             << answer.hits.size() << " of " << truth.hits.size() << " requested eligible neighbors returned.";
-    if (query.plan == Plan::exact_post && !targets.empty()) {
+    if (query.plan != Plan::exact_filtered && !targets.empty()) {
         summary << " Exact global cutoff " << query.limit << ". First eligible ID "
                 << targets.front().at("id") << " is at rank " << targets.front().at("global_rank")
                 << ". Full result needs cutoff " << targets.back().at("global_rank") << '.';
@@ -334,6 +352,7 @@ Json explain_exact(const Collection& collection, const Query& query) {
         {"v", 1}, {"metric", name(collection.settings().metric)}, {"query", query_json(query)},
         {"live_count", collection.size()}, {"global_order", global_ids}, {"eligible_ids", eligible_ids},
         {"targets", targets}, {"exact_depth", targets.empty() ? Json(nullptr) : targets.back().at("global_rank")},
+        {"graph_shortlist", query.plan == Plan::graph_post ? hits_json(answer.graph_shortlist) : Json(nullptr)},
         {"observed", result_json(collection, query, answer)}, {"filtered", result_json(collection, ground_query, truth)},
         {"recall", targets.empty() ? Json(nullptr) : Json(static_cast<double>(recovered) / denominator)},
         {"fill", targets.empty() ? Json(nullptr) : Json(static_cast<double>(answer.hits.size()) / denominator)},

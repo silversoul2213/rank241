@@ -1,12 +1,15 @@
 #include "rank241/collection.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <queue>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
+
+#include "rank241/fingerprint.hpp"
 
 namespace rank241 {
 namespace {
@@ -31,7 +34,12 @@ std::string_view name(Metric metric) noexcept {
 }
 
 std::string_view name(Plan plan) noexcept {
-    return plan == Plan::exact_filtered ? "exact_filtered" : "exact_post";
+    switch (plan) {
+    case Plan::exact_filtered: return "exact_filtered";
+    case Plan::exact_post: return "exact_post";
+    case Plan::graph_post: return "graph_post";
+    }
+    return "unknown";
 }
 
 bool Better::operator()(const Hit& lhs, const Hit& rhs) const noexcept {
@@ -121,6 +129,29 @@ Collection Collection::canonical_copy() const {
     }
     compact.sequence_ = sequence_;
     return compact;
+}
+
+std::string Collection::fingerprint() const {
+    Fingerprint digest;
+    digest.text("rank241-corpus-v1");
+    digest.text(name(settings_.metric));
+    digest.integer(settings_.dimensions);
+    digest.integer(size());
+    for (const Slot slot : ordered_live_slots()) {
+        const auto& metadata = row(slot);
+        digest.integer(metadata.id);
+        for (const float value : vector(slot)) {
+            const auto bits = std::bit_cast<std::uint32_t>(value);
+            for (unsigned shift = 0; shift < 32; shift += 8) {
+                digest.byte(static_cast<std::uint8_t>(bits >> shift));
+            }
+        }
+        digest.integer(metadata.tags.size());
+        for (const auto& tag : metadata.tags) {
+            digest.text(tag);
+        }
+    }
+    return "fnv1a64:" + digest.hex();
 }
 
 Result<double> Collection::validate_vector(std::span<const float> values) const {
@@ -241,11 +272,14 @@ Result<double> Collection::validate_query(const Query& query) const {
     if (query.k == 0 || query.k > max_k) {
         return Status{"invalid_k", "k must be between 1 and 100"};
     }
-    if (query.plan != Plan::exact_filtered && query.plan != Plan::exact_post) {
+    if (query.plan != Plan::exact_filtered && query.plan != Plan::exact_post && query.plan != Plan::graph_post) {
         return Status{"invalid_plan", "unsupported plan"};
     }
-    if (query.plan == Plan::exact_post && (query.limit < query.k || query.limit > max_limit)) {
+    if (query.plan != Plan::exact_filtered && (query.limit < query.k || query.limit > max_limit)) {
         return Status{"invalid_limit", "limit must be between k and 65536"};
+    }
+    if (query.plan == Plan::graph_post && (query.ef_search < query.limit || query.ef_search > max_limit)) {
+        return Status{"invalid_ef_search", "ef_search must be between limit and 65536"};
     }
     if (query.tag && !valid_tag(*query.tag)) {
         return invalid_tag;
@@ -270,6 +304,9 @@ double Collection::distance(std::span<const float> query, double norm, Slot slot
 }
 
 Result<SearchResult> Collection::search(const Query& query) const {
+    if (query.plan == Plan::graph_post) {
+        return Status{"graph_required", "Use the graph index for graph_post"};
+    }
     const auto prepared = validate_query(query);
     if (const auto* error = std::get_if<Status>(&prepared)) {
         return *error;

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -129,11 +129,6 @@ test('capture production preview at 390, 768 and 1440 pixels', async ({ browser 
 test('measure initial usable paint and local cutoff feedback', async ({ page, context, browser }) => {
   mkdirSync(artifacts, { recursive: true });
   const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-  const assets = readdirSync(join(dist, 'assets')).map(file => join('assets', file));
-  const payload = ['index.html', ...assets, 'replays/grid.json'];
-  const compressedBytes = payload.reduce((bytes, file) => bytes + gzipSync(readFileSync(join(dist, file))).length, 0);
-  expect(compressedBytes).toBeLessThan(500 * 1024);
-
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
   await session.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -145,6 +140,13 @@ test('measure initial usable paint and local cutoff feedback', async ({ page, co
   await page.goto('/');
   await page.waitForFunction(() => performance.getEntriesByName('rank241-ready').length === 1);
   const ready = await page.evaluate(() => performance.getEntriesByName('rank241-ready')[0].startTime);
+  const resources = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(resource => new URL(resource.name))
+    .filter(resource => resource.origin === location.origin)
+    .map(resource => resource.pathname.slice(1)));
+  const payload = new Set(['index.html', ...resources]);
+  const compressedBytes = [...payload].reduce((bytes, file) => bytes + gzipSync(readFileSync(join(dist, file))).length, 0);
+  expect(compressedBytes).toBeLessThan(500 * 1024);
   await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const feedback = await page.locator('#cutoff').evaluate(async (range: HTMLInputElement) => {
     const before = performance.now();

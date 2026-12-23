@@ -150,6 +150,7 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: #955614; height: 
 .slots li.hit { background: #e2eee5; border: 1px solid #8caf9d; color: #175b4b; font-weight: 720; }
 #explanation { min-height: 34px; margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 26px; }
+.graph-entry { margin: 0 0 24px; }
 details { padding: 10px 14px; min-width: 0; }
 summary { cursor: pointer; color: #344a42; font-size: 13px; font-weight: 680; }
 summary span { padding-left: 4px; font-family: ui-monospace, monospace; }

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rank241:case:v1",
+  "type": "object",
+  "required": [
+    "v", "case_id", "digest", "fixture", "dataset_fingerprint", "graph_fingerprint",
+    "source_revision", "numeric_mode", "metric", "dimensions", "sequence", "query",
+    "graph_config", "exact_ids", "prefix_ids", "shortlist_ids", "observed_ids", "targets",
+    "exact_depth", "result", "recall", "fill", "trace", "assertions", "reproduce"
+  ],
+  "properties": {
+    "v": {"const": 1},
+    "case_id": {"type": "string", "minLength": 16, "maxLength": 16},
+    "digest": {"type": "string", "minLength": 24, "maxLength": 24},
+    "fixture": {"enum": ["grid", "tiny", "smoke", "private"]},
+    "dataset_fingerprint": {"type": "string", "minLength": 24, "maxLength": 24},
+    "graph_fingerprint": {"type": ["string", "null"]},
+    "source_revision": {"type": "string", "maxLength": 80},
+    "numeric_mode": {"const": "f32-input-f64-fixed-no-fma"},
+    "metric": {"enum": ["l2sq", "cosine"]},
+    "dimensions": {"type": "integer", "minimum": 1, "maximum": 4096},
+    "sequence": {"type": "integer", "minimum": 0},
+    "query": {
+      "type": "object",
+      "required": ["vector", "k", "plan"],
+      "properties": {
+        "vector": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"type": "number"}},
+        "k": {"type": "integer", "minimum": 1, "maximum": 100},
+        "plan": {"enum": ["exact_filtered", "exact_post", "graph_post"]},
+        "tag": {"type": "string", "minLength": 1, "maxLength": 64},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 65536},
+        "ef_search": {"type": "integer", "minimum": 1, "maximum": 65536}
+      }
+    },
+    "graph_config": {"type": ["object", "null"]},
+    "exact_ids": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/id"}},
+    "prefix_ids": {"type": ["array", "null"], "maxItems": 65536, "items": {"$ref": "#/$defs/id"}},
+    "shortlist_ids": {"type": ["array", "null"], "maxItems": 65536, "items": {"$ref": "#/$defs/id"}},
+    "observed_ids": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/id"}},
+    "targets": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["id", "distance", "global_rank", "filtered_rank", "in_prefix", "in_shortlist", "returned",
+                     "cause", "trace_state", "scored_upper"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "distance": {"type": "number", "minimum": 0},
+          "global_rank": {"type": "integer", "minimum": 1},
+          "filtered_rank": {"type": "integer", "minimum": 1},
+          "in_prefix": {"type": ["boolean", "null"]},
+          "in_shortlist": {"type": ["boolean", "null"]},
+          "returned": {"type": "boolean"},
+          "cause": {"enum": ["returned", "exact_prefix_loss", "graph_shortlist_miss", "approximate_recovery", "unknown"]},
+          "trace_state": {"enum": [null, "unknown", "never_scored", "scored_not_admitted", "evicted", "outside_final_limit", "in_shortlist"]},
+          "scored_upper": {"type": ["boolean", "null"]}
+        }
+      }
+    },
+    "exact_depth": {"type": ["integer", "null"], "minimum": 1},
+    "result": {
+      "type": "object",
+      "required": ["eligible_count", "k", "returned", "hits", "counters", "attempts", "stop_reason"],
+      "properties": {
+        "eligible_count": {"type": "integer", "minimum": 0},
+        "returned": {"type": "integer", "minimum": 0, "maximum": 100},
+        "attempts": {"type": "array", "maxItems": 7},
+        "counters": {"type": "object"},
+        "stop_reason": {"type": "string"}
+      }
+    },
+    "recall": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "fill": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "trace": {
+      "type": "object",
+      "required": ["events", "bytes", "truncated", "digest"],
+      "properties": {
+        "events": {"type": "integer", "minimum": 0, "maximum": 50000},
+        "bytes": {"type": "integer", "minimum": 0, "maximum": 5242880},
+        "truncated": {"type": "boolean"},
+        "digest": {"type": "string", "minLength": 24, "maxLength": 24}
+      }
+    },
+    "assertions": {
+      "type": "object",
+      "required": ["mode", "minimum_recall", "minimum_fill"],
+      "properties": {
+        "mode": {"enum": ["replay", "quality"]},
+        "minimum_recall": {"type": "number", "minimum": 0, "maximum": 1},
+        "minimum_fill": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "reproduce": {"type": ["string", "null"], "maxLength": 8192}
+  },
+  "$defs": {
+    "id": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+  }
+}

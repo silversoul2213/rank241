@@ -50,3 +50,13 @@ Run `make gate-2` for the production browser tests. Serve `web/dist` with a loca
 ## Graph smoke check
 
 Run `make gate-3` for the native HNSW tests and the unfiltered synthetic recall curve. It also reruns the earlier gates. On the tested macOS host the sanitizer step uses a local Ubuntu Clang container. Start your local Docker runtime before the gate on that host. Use `make sanitize-test SANITIZER=local` with a working local sanitizer toolchain. [Graph design](docs/hnsw.md), [smoke evidence](docs/evidence/03.md)
+
+## Inspect a miss
+
+```sh
+make fixtures
+build/release/rank241 explain --fixture grid --request fixtures/query-b.json --out out/exact-b
+build/release/rank241 check --fixture grid --case out/exact-b
+```
+
+Run `make gate-4` to generate the native graph traces and test both regression modes. In `make demo`, select **How the graph searched** to inspect one cutoff failure and one measured shortlist miss. [Trace format](docs/trace.md), [debugger evidence](docs/evidence/04.md)

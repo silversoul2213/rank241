@@ -1,4 +1,4 @@
-#include "protocol.hpp"
+#include "cases.hpp"
 
 #include <iostream>
 
@@ -12,6 +12,9 @@ Usage: rank241 [--help | --version]
        rank241 batch --dim D [--metric l2sq|cosine] --input JSONL
        rank241 query --dim D [--metric l2sq|cosine] --input ROWS --request JSON
        rank241 explain --dim D [--metric l2sq|cosine] --input ROWS --request JSON [--out DIR]
+       rank241 explain --fixture grid --request JSON --out DIR
+       rank241 check --case DIR [--fixture grid|tiny|smoke | --dim D --rows ROWS]
+       rank241 audit --input QUERIES --out DIR [--manifest SNAPSHOT] [--fixture grid | --dim D --rows ROWS]
        rank241 grid-pilot --input ROWS --out CSV
        rank241 graph-smoke --dim D --input ROWS --queries JSONL --out DIR
 
@@ -25,14 +28,15 @@ void emit(const Json& value) {
     }
 }
 
-Json execute(Collection& collection, const Json& payload) {
+Json execute(Session& session, const Json& payload) {
+    auto& collection = session.collection;
     const auto op = as_string(required_field(payload, "op"), "op");
     if (op == "query") {
         const auto query = parse_query(payload);
-        return result_json(collection, query, unwrap(collection.search(query)));
+        return result_json(collection, query, session.search(query));
     }
     if (op == "upsert") {
-        const auto result = unwrap(collection.upsert(parse_record(payload)));
+        const auto result = session.upsert(parse_record(payload));
         return Json{{"op", op}, {"changed", result.changed}, {"sequence", result.sequence}};
     }
     if (op == "erase") {
@@ -53,12 +57,12 @@ Json execute(Collection& collection, const Json& payload) {
     throw Failure("invalid_op", "Expected upsert, get, erase or query");
 }
 
-void batch(Collection& collection, const std::string& path) {
+void batch(Session& session, const std::string& path) {
     Lines lines(path);
     std::size_t accepted = 0;
     try {
         while (const auto payload = lines.next()) {
-            auto response = execute(collection, *payload);
+            auto response = execute(session, *payload);
             ++accepted;
             emit(response);
         }
@@ -81,32 +85,38 @@ int run(int argc, char** argv) {
     }
     const Arguments arguments(argc, argv);
     if (command == "batch") {
-        arguments.allow({"dim", "metric", "input"});
-        Collection collection(parse_settings(arguments));
-        batch(collection, arguments.require("input"));
+        arguments.allow({"dim", "metric", "input", "fixture", "m", "ef-construction", "seed", "variant"});
+        auto session = open_memory(arguments, "", false);
+        batch(session, arguments.require("input"));
         return 0;
     }
     if (command == "query" || command == "explain") {
         if (command == "query") {
-            arguments.allow({"dim", "metric", "input", "request"});
+            arguments.allow({"dim", "metric", "input", "request", "fixture", "m", "ef-construction", "seed", "variant"});
         } else {
-            arguments.allow({"dim", "metric", "input", "request", "out"});
+            arguments.allow({"dim", "metric", "input", "request", "out", "fixture", "m", "ef-construction",
+                             "seed", "variant", "trace-events", "assert", "min-recall", "min-fill"});
         }
-        Collection collection(parse_settings(arguments));
         const auto query = parse_query(read_object(arguments.require("request")));
-        load_rows(collection, arguments.require("input"));
+        auto session = open_memory(arguments, "input", true);
         if (command == "query") {
-            emit(result_json(collection, query, unwrap(collection.search(query))));
+            emit(result_json(session.collection, query, session.search(query)));
         } else {
-            auto explanation = explain_exact(collection, query);
-            if (const auto out = arguments.optional("out")) {
-                const std::filesystem::path directory(*out);
-                std::filesystem::create_directories(directory);
-                write_text(directory / "explanation.json", explanation.dump() + '\n');
-                write_text(directory / "explanation.txt", explanation.at("summary").get<std::string>() + '\n');
-            }
-            emit(explanation);
+            emit(explain_command(session, query, arguments));
         }
+        return 0;
+    }
+    if (command == "check") {
+        arguments.allow({"dim", "metric", "rows", "case", "fixture", "m", "ef-construction", "seed", "variant"});
+        auto session = open_memory(arguments, "rows", true);
+        emit(check_command(session, arguments.require("case")));
+        return 0;
+    }
+    if (command == "audit") {
+        arguments.allow({"dim", "metric", "rows", "input", "manifest", "out", "fixture", "m",
+                         "ef-construction", "seed", "variant"});
+        auto session = open_memory(arguments, "rows", true);
+        emit(audit_command(session, arguments));
         return 0;
     }
     if (command == "grid-pilot") {

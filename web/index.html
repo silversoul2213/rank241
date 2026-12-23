@@ -95,8 +95,42 @@
           <pre id="reproduce"></pre>
         </details>
       </section>
+      <section class="graph-entry" id="graph-entry" aria-labelledby="graph-label" hidden>
+        <h2 id="graph-label" class="sr-only">Graph replay</h2>
+        <button class="button secondary" id="open-graph" type="button" aria-expanded="false" aria-controls="graph-panel">How the graph searched</button>
+        <section class="panel" id="graph-panel" aria-label="Recorded graph search" hidden></section>
+      </section>
       <p class="sr-only" id="announcement" aria-live="polite"></p>
     </main>
+    <template id="graph-template">
+      <header class="graph-head">
+        <div><h2>Recorded graph search</h2><p id="graph-work"></p></div>
+        <label>Case <select id="graph-case"><option value="graph-grid">Grid B cutoff</option>
+          <option value="graph-miss">Smoke graph miss</option></select></label>
+      </header>
+      <div id="graph-layout">
+        <div>
+          <p class="graph-controls"><label>Layer <select id="graph-layer"></select></label>
+            <button class="step" id="graph-prev" type="button" aria-label="Previous event">−</button>
+            <button class="step" id="graph-next" type="button" aria-label="Next event">+</button>
+            <button class="button secondary" id="graph-end" type="button">Skip to final event</button></p>
+          <label for="graph-step">Recorded event</label>
+          <input type="range" id="graph-step" min="0" step="1" aria-describedby="graph-event">
+          <p id="graph-event" aria-live="polite"></p>
+          <canvas id="graph-canvas" aria-hidden="true"></canvas>
+        </div>
+        <div id="graph-targets">
+          <label>Exact target <select id="graph-target"></select></label>
+          <p id="graph-target-evidence" aria-live="polite"></p>
+          <table aria-label="Exact targets and shortlist membership">
+            <thead><tr><th scope="col">ID</th><th scope="col">Rank</th><th scope="col">Exact prefix</th>
+              <th scope="col">Graph list</th><th scope="col">Returned</th></tr></thead>
+            <tbody id="graph-table"></tbody>
+          </table>
+        </div>
+      </div>
+      <details><summary>Run this search locally</summary><pre id="graph-command"></pre></details>
+    </template>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

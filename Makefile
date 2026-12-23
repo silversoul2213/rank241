@@ -10,7 +10,7 @@ SANITIZER ?= auto
 
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
 .PHONY: setup-web web-bundle web-build demo gate-2
-.PHONY: sanitize-test gate-3
+.PHONY: sanitize-test gate-3 gate-4
 
 help:
 	@printf '%s\n' \
@@ -25,7 +25,8 @@ help:
 	  'make setup-web   Install locked tools and Chromium (~200 MB first download)' \
 	  'make demo       Build and serve the static replay on the loopback interface' \
 	  'make gate-2     Verify the production replay and capture three viewports' \
-	  'make gate-3     Verify graph invariants, sanitizers and the smoke recall curve'
+	  'make gate-3     Verify graph invariants, sanitizers and the smoke recall curve' \
+	  'make gate-4     Verify missing-ID evidence, local audits, cases and graph playback'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -64,6 +65,7 @@ web-bundle:
 
 web-build: build fixtures
 	$(CORE_PYTHON) tools/check_exact.py $(CLI) --replay-only
+	$(CORE_PYTHON) tools/debug_fixtures.py $(CLI)
 	$(MAKE) web-bundle
 
 demo: web-build
@@ -71,7 +73,7 @@ demo: web-build
 
 gate-2: gate-1
 	$(MAKE) web-bundle
-	npm --prefix web test
+	npm --prefix web test -- tests/replay.spec.ts
 
 sanitize-test:
 	sh tools/sanitize.sh $(SANITIZER) "$(CMAKE)" "$(CTEST)"
@@ -80,3 +82,8 @@ gate-3: gate-2
 	$(MAKE) sanitize-test
 	$(CORE_PYTHON) tools/synthetic.py
 	$(CORE_PYTHON) tools/check_graph.py $(CLI)
+
+gate-4: gate-3
+	$(CORE_PYTHON) tools/check_debugger.py $(CLI)
+	$(MAKE) web-bundle
+	npm --prefix web test -- tests/graph.spec.ts

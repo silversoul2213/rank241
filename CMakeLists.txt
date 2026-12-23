@@ -22,7 +22,7 @@ elseif(RANK241_SANITIZE)
 endif()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(rank241_engine STATIC src/collection.cpp src/hnsw.cpp src/version.cpp)
+add_library(rank241_engine STATIC src/collection.cpp src/debugger.cpp src/hnsw.cpp src/version.cpp)
 target_include_directories(rank241_engine PUBLIC include)
 target_compile_definitions(rank241_engine PRIVATE RANK241_VERSION="${PROJECT_VERSION}")
 target_link_libraries(rank241_engine PUBLIC rank241_options)
@@ -30,7 +30,27 @@ if(RANK241_GRAPH_INVARIANTS)
   target_compile_definitions(rank241_engine PRIVATE RANK241_GRAPH_INVARIANTS)
 endif()
 
-add_executable(rank241 cli/main.cpp cli/protocol.cpp cli/grid.cpp cli/graph_smoke.cpp)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS schemas/case-v1.json schemas/event-v1.json)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/schemas/case-v1.json" CASE_SCHEMA)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/schemas/event-v1.json" EVENT_SCHEMA)
+configure_file(cli/schema_data.hpp.in generated/schema_data.hpp @ONLY)
+execute_process(COMMAND git rev-parse --short=12 HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE RANK241_REVISION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT RANK241_REVISION)
+  set(RANK241_REVISION "source-archive")
+else()
+  execute_process(COMMAND git status --porcelain --untracked-files=normal
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE RANK241_DIRTY OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(RANK241_DIRTY)
+    string(APPEND RANK241_REVISION "-dirty")
+  endif()
+endif()
+
+add_executable(rank241 cli/main.cpp cli/protocol.cpp cli/grid.cpp cli/graph_smoke.cpp cli/cases.cpp cli/audit.cpp
+  cli/schema.cpp cli/session.cpp)
+target_compile_definitions(rank241 PRIVATE RANK241_REVISION="${RANK241_REVISION}")
+target_include_directories(rank241 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(rank241 PRIVATE rank241_engine)
 target_include_directories(rank241 SYSTEM PRIVATE third_party)
 

@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.21)
+project(rank241 VERSION 0.1.0 LANGUAGES CXX)
+
+include(CTest)
+option(RANK241_SANITIZE "Use address and undefined behavior sanitizers" OFF)
+
+add_library(rank241_options INTERFACE)
+target_compile_features(rank241_options INTERFACE cxx_std_20)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(rank241_options INTERFACE
+    -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+    -ffp-contract=off -fno-fast-math)
+  if(RANK241_SANITIZE)
+    target_compile_options(rank241_options INTERFACE
+      -fsanitize=address,undefined -fno-omit-frame-pointer
+      -fno-sanitize-recover=all)
+    target_link_options(rank241_options INTERFACE -fsanitize=address,undefined)
+  endif()
+elseif(RANK241_SANITIZE)
+  message(FATAL_ERROR "The sanitizer preset requires Clang or GCC")
+endif()
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_library(rank241_engine STATIC src/version.cpp)
+target_include_directories(rank241_engine PUBLIC include)
+target_compile_definitions(rank241_engine PRIVATE RANK241_VERSION="${PROJECT_VERSION}")
+target_link_libraries(rank241_engine PUBLIC rank241_options)
+
+add_executable(rank241 cli/main.cpp)
+target_link_libraries(rank241 PRIVATE rank241_engine)
+
+if(BUILD_TESTING)
+  add_executable(rank241_tests tests/native.cpp)
+  target_link_libraries(rank241_tests PRIVATE rank241_engine)
+  add_test(NAME rank241.native COMMAND rank241_tests)
+  set_tests_properties(rank241.native PROPERTIES TIMEOUT 60)
+endif()
+
+get_target_property(engine_links rank241_engine LINK_LIBRARIES)
+get_target_property(option_links rank241_options INTERFACE_LINK_LIBRARIES)
+if(NOT engine_links STREQUAL "rank241_options" OR option_links)
+  message(FATAL_ERROR "Unexpected native engine link dependencies")
+endif()
+message(STATUS "Rank 241 engine links only project compile options and the C++ runtime")

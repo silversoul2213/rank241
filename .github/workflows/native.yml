@@ -1,0 +1,21 @@
+name: Native gates
+on: [push, pull_request]
+
+jobs:
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: make doctor setup-core
+      - run: make gate-0
+      - if: runner.os == 'Linux'
+        run: |
+          .venv/bin/cmake --preset sanitize
+          .venv/bin/cmake --build --preset sanitize --parallel 2
+          .venv/bin/ctest --preset sanitize

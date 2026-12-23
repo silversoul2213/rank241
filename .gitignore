@@ -1,0 +1,16 @@
+/build/
+/.venv/
+/.venv-bench/
+/wheelhouse/
+/artifacts/
+/out/
+/data/
+/drafts/
+/web/node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+/fixtures/*.jsonl
+/fixtures/*.generated.json
+__pycache__/
+.DS_Store

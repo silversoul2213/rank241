@@ -22,3 +22,14 @@ Budget 250 MiB for the core environment, native builds and synthetic fixtures. I
 With system CMake 3.21 or newer, a native-only build works with `cmake --preset release` and `cmake --build --preset release`. The `sanitize` preset runs AddressSanitizer and UndefinedBehaviorSanitizer in Linux CI. Apple Clang 17 on the tested macOS 27 host hangs during AddressSanitizer startup. [LLVM issue](https://github.com/llvm/llvm-project/issues/200447)
 
 See [status](STATUS.md), [design decisions](docs/decisions.md) and [references](docs/references.md).
+
+## Exact search from the CLI
+
+```sh
+make gate-1
+build/release/rank241 query --dim 2 --input fixtures/grid.jsonl --request fixtures/query-b.json
+build/release/rank241 explain --dim 2 --input fixtures/grid.jsonl --request fixtures/query-b.json --out out/grid-b
+build/release/rank241 batch --dim 2 --input fixtures/ops.jsonl
+```
+
+The query scores the whole grid and filters the closest 40. The explanation includes the first eligible ID and the global depth required to return all ten. Read `out/grid-b/explanation.txt` for the short version. The in-memory commands accept JSON Lines row input and keep vectors local.

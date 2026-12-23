@@ -5,3 +5,9 @@
 The C++ engine, CLI and native tests configure directly with CMake. The project-local Python environment provisions the grid oracle and, where needed, a CMake executable. The engine has no vector library dependency. The Release and sanitizer builds both disable fast-math and contraction to keep the scalar accumulation contract testable.
 
 The grid oracle encodes integer-scaled squared distance as the primary key and public ID as the secondary key. It counts records that precede each target. The native experiment will sort by the explicit pair.
+
+## 01 · Assign a fresh slot on replacement
+
+Vectors live in a contiguous float32 array. The live map resolves public IDs to slots. The metadata at an old slot keeps its identity when an upsert replaces the row. Exact scans visit only slots found in the live map or a posting, so replacement and erase remove old values immediately. A later graph can traverse old slots until a rebuild removes them.
+
+Sorted posting vectors provide constant-time cardinality after map lookup. Insertions append a fresh slot. A removal finds the position by binary search and shifts the tail, counted separately from search work.

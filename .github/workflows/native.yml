@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: make doctor setup-core
-      - run: make gate-0
+      - run: make gate-1
       - if: runner.os == 'Linux'
         run: |
           .venv/bin/cmake --preset sanitize

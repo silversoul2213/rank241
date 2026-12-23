@@ -3,8 +3,8 @@
 | Phase | Status | Evidence path | Last verified command | Known limitation | Next command |
 |---|---|---|---|---|---|
 | 0 · Project | Verified | [Evidence](docs/evidence/00.md) · [Learning](docs/learn/00.md) | `make gate-0` | Local Apple ASan runtime hangs before main. Linux CI configured. | `make gate-0` |
-| 1 · Exact | In progress | | | Native exact search and differential checks pending | `make gate-1` once implemented |
-| 2 · Demo | Pending | | | Waiting on gate 1 | `make gate-2` |
+| 1 · Exact | Verified | [Evidence](docs/evidence/01.md) · [Learning](docs/learn/01.md) | `make gate-1`, `make capture-exact`, Linux sanitizer test | Ephemeral only. Slots for old versions accumulate. | `make gate-1` |
+| 2 · Demo | In progress | | | Static replay and browser gate pending | `make gate-2` once implemented |
 | 3 · HNSW | Pending | | | Waiting on gate 2 | `make gate-3` |
 | 4 · Debugger | Pending | | | Waiting on gate 3 | `make gate-4` |
 | 5 · Persistence | Pending | | | Waiting on gate 4 | `make gate-5` |

@@ -11,6 +11,7 @@
 /web/test-results/
 /web/playwright-report/
 /fixtures/*.jsonl
+/fixtures/query-?.json
 /fixtures/*.generated.json
 __pycache__/
 .DS_Store

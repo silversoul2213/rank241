@@ -21,13 +21,14 @@ elseif(RANK241_SANITIZE)
 endif()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(rank241_engine STATIC src/version.cpp)
+add_library(rank241_engine STATIC src/collection.cpp src/version.cpp)
 target_include_directories(rank241_engine PUBLIC include)
 target_compile_definitions(rank241_engine PRIVATE RANK241_VERSION="${PROJECT_VERSION}")
 target_link_libraries(rank241_engine PUBLIC rank241_options)
 
-add_executable(rank241 cli/main.cpp)
+add_executable(rank241 cli/main.cpp cli/protocol.cpp cli/grid.cpp)
 target_link_libraries(rank241 PRIVATE rank241_engine)
+target_include_directories(rank241 SYSTEM PRIVATE third_party)
 
 if(BUILD_TESTING)
   add_executable(rank241_tests tests/native.cpp)

@@ -1,17 +1,143 @@
+#include "protocol.hpp"
+
 #include <iostream>
-#include <string_view>
 
 #include "rank241/version.hpp"
 
+namespace rank241::cli {
+namespace {
+
+constexpr auto help = R"(Rank 241
+Usage: rank241 [--help | --version]
+       rank241 batch --dim D [--metric l2sq|cosine] --input JSONL
+       rank241 query --dim D [--metric l2sq|cosine] --input ROWS --request JSON
+       rank241 explain --dim D [--metric l2sq|cosine] --input ROWS --request JSON [--out DIR]
+       rank241 grid-pilot --input ROWS --out CSV
+
+These commands use an in-memory collection. Batch accepts - for standard input.
+)";
+
+void emit(const Json& value) {
+    std::cout << value.dump() << '\n';
+    if (!std::cout) {
+        throw Failure("write_output", "Could not write standard output", 3);
+    }
+}
+
+Json execute(Collection& collection, const Json& payload) {
+    const auto op = as_string(required_field(payload, "op"), "op");
+    if (op == "query") {
+        const auto query = parse_query(payload);
+        return result_json(collection, query, unwrap(collection.search(query)));
+    }
+    if (op == "upsert") {
+        const auto result = unwrap(collection.upsert(parse_record(payload)));
+        return Json{{"op", op}, {"changed", result.changed}, {"sequence", result.sequence}};
+    }
+    if (op == "erase") {
+        const auto result = unwrap(collection.erase(parse_id(required_field(payload, "id"))));
+        return Json{{"op", op}, {"changed", result.changed}, {"sequence", result.sequence}};
+    }
+    if (op == "get") {
+        const auto id = parse_id(required_field(payload, "id"));
+        const auto slot = collection.find(id);
+        Json response{{"op", op}, {"id", id}, {"found", slot.has_value()}, {"sequence", collection.sequence()}};
+        if (slot) {
+            const auto vector = collection.vector(*slot);
+            response["vector"] = std::vector<float>(vector.begin(), vector.end());
+            response["tags"] = collection.row(*slot).tags;
+        }
+        return response;
+    }
+    throw Failure("invalid_op", "Expected upsert, get, erase or query");
+}
+
+void batch(Collection& collection, const std::string& path) {
+    Lines lines(path);
+    std::size_t accepted = 0;
+    try {
+        while (const auto payload = lines.next()) {
+            auto response = execute(collection, *payload);
+            ++accepted;
+            emit(response);
+        }
+    } catch (Failure& failure) {
+        failure.line = lines.line();
+        failure.committed_prefix = accepted;
+        throw;
+    }
+}
+
+int run(int argc, char** argv) {
+    const std::string_view command = argc < 2 ? "--help" : argv[1];
+    if (command == "--help" && argc <= 2) {
+        std::cout << help;
+        return 0;
+    }
+    if (command == "--version" && argc == 2) {
+        std::cout << "rank241 " << version() << '\n';
+        return 0;
+    }
+    const Arguments arguments(argc, argv);
+    if (command == "batch") {
+        arguments.allow({"dim", "metric", "input"});
+        Collection collection(parse_settings(arguments));
+        batch(collection, arguments.require("input"));
+        return 0;
+    }
+    if (command == "query" || command == "explain") {
+        if (command == "query") {
+            arguments.allow({"dim", "metric", "input", "request"});
+        } else {
+            arguments.allow({"dim", "metric", "input", "request", "out"});
+        }
+        Collection collection(parse_settings(arguments));
+        const auto query = parse_query(read_object(arguments.require("request")));
+        load_rows(collection, arguments.require("input"));
+        if (command == "query") {
+            emit(result_json(collection, query, unwrap(collection.search(query))));
+        } else {
+            auto explanation = explain_exact(collection, query);
+            if (const auto out = arguments.optional("out")) {
+                const std::filesystem::path directory(*out);
+                std::filesystem::create_directories(directory);
+                write_text(directory / "explanation.json", explanation.dump() + '\n');
+                write_text(directory / "explanation.txt", explanation.at("summary").get<std::string>() + '\n');
+            }
+            emit(explanation);
+        }
+        return 0;
+    }
+    if (command == "grid-pilot") {
+        arguments.allow({"input", "out"});
+        Collection collection({2, Metric::l2sq});
+        load_rows(collection, arguments.require("input"));
+        grid_pilot(collection, arguments.require("out"));
+        return 0;
+    }
+    throw Failure("unknown_command", "Run rank241 --help");
+}
+
+} // namespace
+} // namespace rank241::cli
+
 int main(int argc, char** argv) {
-    if (argc == 1 || (argc == 2 && std::string_view(argv[1]) == "--help")) {
-        std::cout << "Rank 241\nUsage: rank241 [--help | --version]\n";
-        return 0;
+    using namespace rank241::cli;
+    try {
+        return run(argc, argv);
+    } catch (const Failure& failure) {
+        Json error{{"code", failure.code}, {"message", failure.what()}};
+        if (failure.line) {
+            error["line"] = *failure.line;
+        }
+        if (failure.committed_prefix) {
+            error["committed_prefix"] = *failure.committed_prefix;
+        }
+        std::cerr << error.dump(-1, ' ', false, Json::error_handler_t::replace) << '\n';
+        return failure.exit;
+    } catch (const std::exception& error) {
+        std::cerr << Json{{"code", "execution_error"}, {"message", error.what()}}
+                         .dump(-1, ' ', false, Json::error_handler_t::replace) << '\n';
+        return 3;
     }
-    if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "rank241 " << rank241::version() << '\n';
-        return 0;
-    }
-    std::cerr << R"({"code":"unknown_command","message":"Run rank241 --help"})" << '\n';
-    return 2;
 }

@@ -12,7 +12,11 @@
       "name": "sanitize",
       "inherits": "release",
       "binaryDir": "${sourceDir}/build/sanitize",
-      "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "RANK241_SANITIZE": "ON"}
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "RANK241_SANITIZE": "ON",
+        "RANK241_GRAPH_INVARIANTS": "ON"
+      }
     }
   ],
   "buildPresets": [

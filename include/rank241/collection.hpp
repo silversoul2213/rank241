@@ -116,16 +116,18 @@ public:
     [[nodiscard]] std::span<const Slot> posting(const std::string& tag) const;
     [[nodiscard]] std::size_t eligible_count(const std::optional<std::string>& tag) const;
     [[nodiscard]] bool has_tag(Slot slot, std::string_view tag) const noexcept;
+    [[nodiscard]] std::vector<Slot> ordered_live_slots() const;
+    [[nodiscard]] Collection canonical_copy() const;
 
     [[nodiscard]] Result<Mutation> upsert(Record record);
     [[nodiscard]] Result<Mutation> erase(Id id);
+    [[nodiscard]] Result<double> validate_vector(std::span<const float> vector) const;
     [[nodiscard]] Result<double> validate_query(const Query& query) const;
     [[nodiscard]] double distance(std::span<const float> query, double norm, Slot slot) const noexcept;
     [[nodiscard]] Result<SearchResult> search(const Query& query) const;
     [[nodiscard]] Result<std::vector<Hit>> global_rank(const Query& query) const;
 
 private:
-    [[nodiscard]] Result<double> validate_vector(std::span<const float> vector) const;
     void unlink(Slot slot);
 
     Settings settings_;

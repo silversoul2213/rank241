@@ -99,6 +99,30 @@ bool Collection::has_tag(Slot slot, std::string_view tag) const noexcept {
     return std::ranges::find(tags, tag) != tags.end();
 }
 
+std::vector<Slot> Collection::ordered_live_slots() const {
+    std::vector<Slot> slots;
+    slots.reserve(size());
+    for (const auto& [id, slot] : live_) {
+        slots.push_back(slot);
+    }
+    std::ranges::sort(slots, {}, [this](Slot slot) { return row(slot).id; });
+    return slots;
+}
+
+Collection Collection::canonical_copy() const {
+    Collection compact(settings_);
+    for (const Slot slot : ordered_live_slots()) {
+        const auto& metadata = row(slot);
+        const auto values = vector(slot);
+        if (std::holds_alternative<Status>(compact.upsert(
+                Record{metadata.id, {values.begin(), values.end()}, metadata.tags}))) {
+            throw std::logic_error("Invalid live row during rebuild");
+        }
+    }
+    compact.sequence_ = sequence_;
+    return compact;
+}
+
 Result<double> Collection::validate_vector(std::span<const float> values) const {
     if (values.size() != settings_.dimensions) {
         return Status{"dimension_mismatch", "vector dimension must match the collection"};

@@ -6,9 +6,11 @@ CMAKE ?= $(if $(wildcard .venv/bin/cmake),.venv/bin/cmake,cmake)
 CTEST ?= $(if $(wildcard .venv/bin/ctest),.venv/bin/ctest,ctest)
 CLI := build/release/rank241
 DEMO_PORT ?= 4173
+SANITIZER ?= auto
 
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
 .PHONY: setup-web web-bundle web-build demo gate-2
+.PHONY: sanitize-test gate-3
 
 help:
 	@printf '%s\n' \
@@ -22,7 +24,8 @@ help:
 	  'make capture-exact  Capture the verified 240/241 CLI responses with Chrome' \
 	  'make setup-web   Install locked tools and Chromium (~200 MB first download)' \
 	  'make demo       Build and serve the static replay on the loopback interface' \
-	  'make gate-2     Verify the production replay and capture three viewports'
+	  'make gate-2     Verify the production replay and capture three viewports' \
+	  'make gate-3     Verify graph invariants, sanitizers and the smoke recall curve'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -69,3 +72,11 @@ demo: web-build
 gate-2: gate-1
 	$(MAKE) web-bundle
 	npm --prefix web test
+
+sanitize-test:
+	sh tools/sanitize.sh $(SANITIZER) "$(CMAKE)" "$(CTEST)"
+
+gate-3: gate-2
+	$(MAKE) sanitize-test
+	$(CORE_PYTHON) tools/synthetic.py
+	$(CORE_PYTHON) tools/check_graph.py $(CLI)

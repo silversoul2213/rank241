@@ -46,3 +46,7 @@ make demo
 Open the loopback URL printed by the preview. Press **Find first match** or use the range input to step from 240 to 241. **Filter first** switches to the exact posting scan. The demo uses a baked native ranking, with network access needed only for initial setup. The browser automation downloads Chromium on first setup if it has not already been cached. Budget 400 MiB for the web tools and browser cache.
 
 Run `make gate-2` for the production browser tests. Serve `web/dist` with a local static server for an offline preview after building.
+
+## Graph smoke check
+
+Run `make gate-3` for the native HNSW tests and the unfiltered synthetic recall curve. It also reruns the earlier gates. On the tested macOS host the sanitizer step uses a local Ubuntu Clang container. Start your local Docker runtime before the gate on that host. Use `make sanitize-test SANITIZER=local` with a working local sanitizer toolchain. [Graph design](docs/hnsw.md), [smoke evidence](docs/evidence/03.md)

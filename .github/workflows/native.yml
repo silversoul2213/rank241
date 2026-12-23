@@ -15,6 +15,8 @@ jobs:
       - run: make doctor setup-core
       - run: make gate-1
       - if: runner.os == 'Linux'
+        env:
+          CXX: clang++
         run: |
           .venv/bin/cmake --preset sanitize
           .venv/bin/cmake --build --preset sanitize --parallel 2

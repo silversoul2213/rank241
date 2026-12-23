@@ -79,5 +79,6 @@ void write_text(const std::filesystem::path& path, std::string_view content);
 [[nodiscard]] Json explain_exact(const Collection& collection, const Query& query);
 void load_rows(Collection& collection, const std::string& path);
 void grid_pilot(const Collection& collection, const std::filesystem::path& out);
+void graph_smoke(const Arguments& args);
 
 } // namespace rank241::cli

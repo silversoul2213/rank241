@@ -13,6 +13,7 @@ Usage: rank241 [--help | --version]
        rank241 query --dim D [--metric l2sq|cosine] --input ROWS --request JSON
        rank241 explain --dim D [--metric l2sq|cosine] --input ROWS --request JSON [--out DIR]
        rank241 grid-pilot --input ROWS --out CSV
+       rank241 graph-smoke --dim D --input ROWS --queries JSONL --out DIR
 
 These commands use an in-memory collection. Batch accepts - for standard input.
 )";
@@ -113,6 +114,11 @@ int run(int argc, char** argv) {
         Collection collection({2, Metric::l2sq});
         load_rows(collection, arguments.require("input"));
         grid_pilot(collection, arguments.require("out"));
+        return 0;
+    }
+    if (command == "graph-smoke") {
+        arguments.allow({"dim", "metric", "input", "queries", "out", "variant"});
+        graph_smoke(arguments);
         return 0;
     }
     throw Failure("unknown_command", "Run rank241 --help");

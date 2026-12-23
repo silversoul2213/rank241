@@ -15,3 +15,7 @@ Sorted posting vectors provide constant-time cardinality after map lookup. Inser
 ## 02 · Replay a native export in a static browser
 
 The page draws the arithmetic grid and slices an exported ID order. Distances and exact targets come from the C++ program. Browser rendering time and native search work appear as separate measurements. The initial replay stays small, and a URL fragment selects only the public filter, cutoff and plan.
+
+## 03 · Keep graph layers over stable slots
+
+The graph indexes storage slots. A stale version stays reachable for navigation and can consume beam capacity. Live extraction precedes the shortlist cutoff. The canonical rebuild makes a compact row store in ascending public ID order and builds a new graph over those slots. It preserves exact live state and can change approximate results. [Graph design](hnsw.md)

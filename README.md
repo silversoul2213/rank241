@@ -33,3 +33,16 @@ build/release/rank241 batch --dim 2 --input fixtures/ops.jsonl
 ```
 
 The query scores the whole grid and filters the closest 40. The explanation includes the first eligible ID and the global depth required to return all ten. Read `out/grid-b/explanation.txt` for the short version. The in-memory commands accept JSON Lines row input and keep vectors local.
+
+## Local replay
+
+With [core setup](#core-setup) complete and Node 20.20.0 active, run
+
+```sh
+make setup-web
+make demo
+```
+
+Open the loopback URL printed by the preview. Press **Find first match** or use the range input to step from 240 to 241. **Filter first** switches to the exact posting scan. The demo uses a baked native ranking, with network access needed only for initial setup. The browser automation downloads Chromium on first setup if it has not already been cached. Budget 400 MiB for the web tools and browser cache.
+
+Run `make gate-2` for the production browser tests. Serve `web/dist` with a local static server for an offline preview after building.

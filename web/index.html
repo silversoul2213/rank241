@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f2e9">
+    <meta name="description" content="Replay a filtered vector search on a synthetic 10,000-point grid.">
+    <link rel="icon" href="data:,">
+    <title>Rank 241 · Filtered search replay</title>
+  </head>
+  <body>
+    <a class="skip" href="#results">Skip to results</a>
+    <header class="masthead frame">
+      <div class="wordmark"><span class="mark" aria-hidden="true"></span>Rank 241</div>
+      <div class="header-actions">
+        <button id="reset" type="button" class="quiet">Reset</button>
+        <button id="share" type="button" class="button secondary">Copy case link</button>
+      </div>
+    </header>
+    <main class="frame">
+      <section class="intro" aria-labelledby="title">
+        <p class="eyebrow"><span></span>Synthetic grid <span class="divider" aria-hidden="true">/</span> Exact ranking replay</p>
+        <h1 id="title"><span id="headline-count">…</span> matches.<br>Why did search return zero?</h1>
+        <p class="lede">Move the cutoff to see when a match reaches the results.</p>
+      </section>
+      <p id="loading" role="status">Loading the native grid replay…</p>
+      <section class="workspace" id="workspace" aria-label="Grid experiment" hidden>
+        <figure class="map panel">
+          <div class="panel-head">
+            <div>
+              <h2>Query neighborhood</h2>
+              <p>Squared Euclidean distance</p>
+            </div>
+            <div class="coordinate" id="query-coordinate"></div>
+          </div>
+          <div class="plot">
+            <canvas id="map-canvas" aria-hidden="true"></canvas>
+          </div>
+          <figcaption class="legend">
+            <span><i class="glyph query-glyph" aria-hidden="true"></i> Query</span>
+            <span><i class="glyph eligible-glyph" aria-hidden="true"></i> Eligible points</span>
+            <span><i class="glyph candidate-glyph" aria-hidden="true"></i> Retained</span>
+            <span><i class="glyph hit-glyph" aria-hidden="true"></i> Returned</span>
+          </figcaption>
+        </figure>
+        <section class="controls panel" aria-label="Filter, cutoff and results">
+          <fieldset class="filter-controls">
+            <legend>Filter</legend>
+            <div class="segments">
+              <button id="filter-a" type="button" aria-pressed="false"><strong>A</strong> Near query</button>
+              <button id="filter-b" type="button" aria-pressed="true"><strong>B</strong> Offset cluster</button>
+            </div>
+          </fieldset>
+          <p class="eligibility" id="eligibility"></p>
+
+          <div class="cutoff">
+            <div class="cutoff-heading">
+              <label for="cutoff">Global cutoff</label>
+              <output id="cutoff-value" for="cutoff"></output>
+            </div>
+            <div class="slider-row">
+              <button type="button" id="step-back" class="step" aria-label="Decrease cutoff">−</button>
+              <input type="range" id="cutoff" aria-describedby="range-explanation" step="1">
+              <button type="button" id="step-forward" class="step" aria-label="Increase cutoff">+</button>
+            </div>
+            <div id="rank-ruler" class="rank-ruler" aria-hidden="true"></div>
+            <p id="range-explanation">Number retained before applying the filter.</p>
+          </div>
+
+          <div class="primary-actions">
+            <button id="find-first" type="button" class="button primary">Find first match</button>
+            <button id="repair" type="button" class="button secondary" aria-pressed="false">Filter first</button>
+          </div>
+
+          <section id="results" class="results" tabindex="-1" aria-labelledby="results-title">
+            <div class="results-head">
+              <h2 id="results-title">Results</h2>
+              <p id="count" aria-live="polite"></p>
+            </div>
+            <ol id="slots" class="slots" aria-label="Result slots"></ol>
+            <p id="explanation"></p>
+          </section>
+        </section>
+      </section>
+      <section id="details" class="detail-grid" aria-label="Replay details" hidden>
+        <details class="panel">
+          <summary>Distance evaluations <span id="distance-count"></span></summary>
+          <p id="distance-detail"></p>
+          <p id="posting-detail"></p>
+        </details>
+        <details class="panel">
+          <summary>Text view and local command</summary>
+          <p id="text-view"></p>
+          <p>From the repository root after <code>make build fixtures</code>, run</p>
+          <pre id="reproduce"></pre>
+        </details>
+      </section>
+      <p class="sr-only" id="announcement" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

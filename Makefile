@@ -5,8 +5,10 @@ CORE_PYTHON := .venv/bin/python
 CMAKE ?= $(if $(wildcard .venv/bin/cmake),.venv/bin/cmake,cmake)
 CTEST ?= $(if $(wildcard .venv/bin/ctest),.venv/bin/ctest,ctest)
 CLI := build/release/rank241
+DEMO_PORT ?= 4173
 
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
+.PHONY: setup-web web-bundle web-build demo gate-2
 
 help:
 	@printf '%s\n' \
@@ -17,7 +19,10 @@ help:
 	  'make test        Run the fast native checks' \
 	  'make gate-0      Build and independently reproduce the grid pilot (seconds)' \
 	  'make gate-1      Verify exact CLI, mutations and both native grid sweeps (seconds)' \
-	  'make capture-exact  Capture the verified 240/241 CLI responses with Chrome'
+	  'make capture-exact  Capture the verified 240/241 CLI responses with Chrome' \
+	  'make setup-web   Install locked tools and Chromium (~200 MB first download)' \
+	  'make demo       Build and serve the static replay on the loopback interface' \
+	  'make gate-2     Verify the production replay and capture three viewports'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -44,3 +49,23 @@ gate-1: gate-0
 
 capture-exact:
 	$(PYTHON) tools/capture_exact.py
+
+setup-web:
+	npm --prefix web ci --no-fund --no-audit
+	npm --prefix web exec -- playwright install chromium
+
+web-bundle:
+	mkdir -p web/public/replays
+	cp artifacts/phase-01/grid-replay.json web/public/replays/grid.json
+	npm --prefix web run build
+
+web-build: build fixtures
+	$(CORE_PYTHON) tools/check_exact.py $(CLI) --replay-only
+	$(MAKE) web-bundle
+
+demo: web-build
+	npm --prefix web run preview -- --host 127.0.0.1 --port $(DEMO_PORT) --strictPort
+
+gate-2: gate-1
+	$(MAKE) web-bundle
+	npm --prefix web test

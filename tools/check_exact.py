@@ -26,7 +26,7 @@ def invoke(cli, *args, input_text=None):
     return process.stdout
 
 
-def check_grid(cli):
+def check_grid(cli, *, pilot=True):
     descriptions = {}
     grid_order = (((8 * (x - 49) - 2)**2 + (8 * (y - 49) - 3)**2) * 10_000 + ids).argsort()
     exact_order = grid_order.tolist()
@@ -81,6 +81,8 @@ def check_grid(cli):
     write_json(OUT / "cutoff-responses.json", dict(zip(valid_cutoffs, cutoffs, strict=True)))
     print(native["summary"])
 
+    if not pilot:
+        return
     invoke(cli, "grid-pilot", "--input", GRID, "--out", str(OUT / "grid-sweep.csv"))
     expected = EXPECTED.splitlines()
     with (OUT / "grid-sweep.csv").open(newline="", encoding="utf-8") as stream:
@@ -257,6 +259,9 @@ def check_invalid(cli):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     cli = sys.argv[1]
+    if "--replay-only" in sys.argv[2:]:
+        check_grid(cli, pilot=False)
+        return
     check_invalid(cli)
     compare_tiny(cli)
     check_grid(cli)

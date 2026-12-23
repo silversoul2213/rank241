@@ -11,3 +11,7 @@ The grid oracle encodes integer-scaled squared distance as the primary key and p
 Vectors live in a contiguous float32 array. The live map resolves public IDs to slots. The metadata at an old slot keeps its identity when an upsert replaces the row. Exact scans visit only slots found in the live map or a posting, so replacement and erase remove old values immediately. A later graph can traverse old slots until a rebuild removes them.
 
 Sorted posting vectors provide constant-time cardinality after map lookup. Insertions append a fresh slot. A removal finds the position by binary search and shifts the tail, counted separately from search work.
+
+## 02 · Replay a native export in a static browser
+
+The page draws the arithmetic grid and slices an exported ID order. Distances and exact targets come from the C++ program. Browser rendering time and native search work appear as separate measurements. The initial replay stays small, and a URL fragment selects only the public filter, cutoff and plan.

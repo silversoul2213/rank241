@@ -10,6 +10,7 @@
 /web/dist/
 /web/test-results/
 /web/playwright-report/
+/web/public/replays/
 /fixtures/*.jsonl
 /fixtures/query-?.json
 /fixtures/*.generated.json

@@ -75,7 +75,7 @@ Json audit_row(Session& session, const Json& request, const std::optional<Json>&
         {"fill", truth.empty() ? Json(nullptr) : Json(static_cast<double>(valid.size()) / denominator)},
         {"exact_depth", depth ? Json(*depth) : Json(nullptr)},
         {"reproduce_query", query_json(query)},
-        {"replay_command", replay_command(session, query)},
+        {"replay_command", replay_command(session, query, true)},
     });
     if (external) row["actual_external_cause"] = "unknown";
     if (request.contains("limit") || query.plan != Plan::exact_filtered) {

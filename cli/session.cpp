@@ -1,8 +1,19 @@
 #include "session.hpp"
 
+#include <chrono>
+#include <iostream>
 #include <limits>
 
 namespace rank241::cli {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double milliseconds(Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
+
+} // namespace
 
 GraphConfig parse_graph_config(const Arguments& args) {
     GraphConfig config;
@@ -50,7 +61,7 @@ Session open_memory(const Arguments& args, std::string_view rows_key, bool canon
         if (canonical) {
             collection = collection.canonical_copy();
         }
-        return Session{std::move(collection), config, *fixture, {}};
+        return Session{std::move(collection), config, *fixture, {}, {}};
     }
     Collection collection(parse_settings(args));
     if (const auto rows = args.optional(rows_key)) {
@@ -61,7 +72,34 @@ Session open_memory(const Arguments& args, std::string_view rows_key, bool canon
     if (canonical) {
         collection = collection.canonical_copy();
     }
-    return Session{std::move(collection), config, "private", {}};
+    return Session{std::move(collection), config, "private", {}, {}};
+}
+
+Session open_session(const Arguments& args, std::string_view rows_key, bool canonical) {
+    const auto database = args.optional("db");
+    if (!database) return open_memory(args, rows_key, canonical);
+    for (const std::string_view conflict : {"fixture", "dim", "metric", "m", "ef-construction", "seed", "variant"}) {
+        if (args.optional(conflict)) {
+            throw Failure("conflicting_source", "A database directory supplies its own collection and graph settings");
+        }
+    }
+    if (!rows_key.empty() && args.optional(rows_key)) {
+        throw Failure("conflicting_source", "Specify a database or a row file");
+    }
+    const auto start = Clock::now();
+    auto storage = Journal::open(*database);
+    auto collection = storage.recover();
+    const auto recovery_ms = milliseconds(start);
+    if (const auto torn = storage.stats().truncated_tail_bytes) {
+        std::cerr << Json{{"warning", "truncated_wal_tail"}, {"bytes", torn}}.dump() << '\n';
+    }
+    const auto rebuild_start = Clock::now();
+    collection = collection.canonical_copy();
+    const auto config = storage.settings().graph;
+    Hnsw graph(config);
+    graph.build(collection);
+    return Session{std::move(collection), config, "private", std::move(graph), std::move(storage),
+                   1, recovery_ms, milliseconds(rebuild_start), false};
 }
 
 Hnsw& Session::graph() {
@@ -69,6 +107,7 @@ Hnsw& Session::graph() {
         Hnsw next(config);
         next.build(collection);
         index = std::move(next);
+        ++generation;
     }
     return *index;
 }
@@ -80,11 +119,80 @@ SearchResult Session::search(const Query& query, const GraphObserver* observer) 
 }
 
 Mutation Session::upsert(Record record) {
-    const auto mutation = unwrap(collection.upsert(std::move(record)));
-    if (index) {
-        index->append(collection, static_cast<Slot>(collection.slot_count() - 1));
+    const auto mutation = storage ? unwrap(storage->upsert(collection, std::move(record)))
+                                  : unwrap(collection.upsert(std::move(record)));
+    try {
+        if (index) {
+            index->append(collection, static_cast<Slot>(collection.slot_count() - 1));
+        }
+    } catch (...) {
+        if (storage) storage->poison();
+        throw;
     }
+    report_dead();
     return mutation;
+}
+
+Mutation Session::erase(Id id) {
+    const auto mutation = storage ? unwrap(storage->erase(collection, id)) : unwrap(collection.erase(id));
+    report_dead();
+    return mutation;
+}
+
+std::string_view Session::mode() const noexcept {
+    return storage ? "durable_sync_per_row" : "memory";
+}
+
+void Session::stamp(Json& result) const {
+    result["mode"] = mode();
+    result["generation"] = generation;
+}
+
+void Session::report_dead() {
+    const auto dead = collection.slot_count() - collection.size();
+    if (!warned_dead && dead > collection.slot_count() / 5) {
+        warned_dead = true;
+        std::cerr << Json{{"warning", "dead_slots_over_20_percent"}, {"dead", dead},
+                          {"slots", collection.slot_count()}}.dump() << '\n';
+    }
+}
+
+Json Session::stats() {
+    const auto topology = graph().stats(collection);
+    const auto disk = storage ? storage->stats() : StorageStats{};
+    Json report{
+        {"version", 1}, {"metric", name(collection.settings().metric)}, {"dimensions", collection.settings().dimensions},
+        {"sequence", collection.sequence()}, {"live", collection.size()}, {"slots", collection.slot_count()},
+        {"dead", collection.slot_count() - collection.size()}, {"dataset_fingerprint", collection.fingerprint()},
+        {"graph_fingerprint", graph().fingerprint(collection)}, {"graph_config", graph_config_json(config)},
+        {"reachable_live", topology.reachable_live}, {"adjacency_bytes", topology.adjacency_bytes},
+        {"graph_scratch_bytes", topology.scratch_bytes},
+        {"wal_bytes", storage ? Json(disk.wal_bytes) : Json(nullptr)},
+        {"snapshot_bytes", storage ? Json(disk.snapshot_bytes) : Json(nullptr)},
+        {"truncated_tail_bytes", storage ? Json(disk.truncated_tail_bytes) : Json(nullptr)},
+        {"wal_replayed_frames", storage ? Json(disk.replayed_frames) : Json(nullptr)},
+        {"directory_sync", storage ? Json(disk.directory_sync) : Json(nullptr)},
+        {"startup_rebuild_ms", storage ? Json(startup_rebuild_ms) : Json(nullptr)},
+        {"recovery_ms", storage ? Json(recovery_ms) : Json(nullptr)},
+    };
+    stamp(report);
+    return report;
+}
+
+Json Session::rebuild() {
+    const auto old = graph().fingerprint(collection);
+    const auto start = Clock::now();
+    auto compact = collection.canonical_copy();
+    Hnsw rebuilt(config);
+    rebuilt.build(compact);
+    collection = std::move(compact);
+    index = std::move(rebuilt);
+    ++generation;
+    const auto elapsed = milliseconds(start);
+    auto report = stats();
+    report["previous_graph_fingerprint"] = old;
+    report["rebuild_ms"] = elapsed;
+    return report;
 }
 
 } // namespace rank241::cli

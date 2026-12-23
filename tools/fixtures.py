@@ -41,6 +41,8 @@ def main():
         {"op": "get", "id": 10001},
         {"op": "query", "vector": [49.25, 49.375], "tag": "B", "k": 10,
          "plan": "exact_post", "limit": 40},
+        {"op": "query", "vector": [49.25, 49.375], "tag": "B", "k": 10,
+         "plan": "graph_post", "limit": 40, "ef_search": 80},
     ])
 
 

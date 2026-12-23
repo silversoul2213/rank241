@@ -11,6 +11,7 @@ SANITIZER ?= auto
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
 .PHONY: setup-web web-bundle web-build demo gate-2
 .PHONY: sanitize-test gate-3 gate-4
+.PHONY: crash-demo gate-5
 
 help:
 	@printf '%s\n' \
@@ -26,7 +27,9 @@ help:
 	  'make demo       Build and serve the static replay on the loopback interface' \
 	  'make gate-2     Verify the production replay and capture three viewports' \
 	  'make gate-3     Verify graph invariants, sanitizers and the smoke recall curve' \
-	  'make gate-4     Verify missing-ID evidence, local audits, cases and graph playback'
+	  'make gate-4     Verify missing-ID evidence, local audits, cases and graph playback' \
+	  'make gate-5     Exercise durable files, interrupted writes and checkpoint recovery' \
+	  'make crash-demo Run the two short synchronized recovery examples'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -87,3 +90,9 @@ gate-4: gate-3
 	$(CORE_PYTHON) tools/check_debugger.py $(CLI)
 	$(MAKE) web-bundle
 	npm --prefix web test -- tests/graph.spec.ts
+
+gate-5: gate-4
+	$(CORE_PYTHON) tools/check_storage.py $(CLI)
+
+crash-demo: build
+	$(CORE_PYTHON) tools/check_storage.py $(CLI) --demo

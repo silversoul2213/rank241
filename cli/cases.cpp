@@ -226,10 +226,14 @@ void check_trace(const Json& manifest, const std::filesystem::path& directory) {
 
 } // namespace
 
-Json replay_command(const Session& session, const Query& query) {
-    if (session.fixture == "private") return nullptr;
+Json replay_command(const Session& session, const Query& query, bool private_path) {
+    if (session.fixture == "private" && !(private_path && session.storage)) return nullptr;
     auto operation = query_json(query);
     operation["op"] = "query";
+    if (session.storage) {
+        return "printf '%s\\n' " + shell_argument(operation.dump()) +
+               " | build/release/rank241 batch --db " + shell_argument(session.storage->path().string()) + " --input -";
+    }
     const auto config = query.plan == Plan::graph_post
         ? " --m " + std::to_string(session.config.m) +
           " --ef-construction " + std::to_string(session.config.ef_construction) +
@@ -257,6 +261,8 @@ Json explain_command(Session& session, const Query& query, const Arguments& args
     const GraphObserver observer = [&](const GraphStep& step) { trace.observe(step); };
     const auto answer = session.search(query, &observer);
     auto explanation = explain_result(session.collection, query, answer);
+    session.stamp(explanation.at("observed"));
+    session.stamp(explanation.at("filtered"));
     const auto manifest = make_manifest(session, query, answer, explanation, trace, args);
     explanation["case_id"] = manifest.at("case_id");
     explanation["targets"] = manifest.at("targets");

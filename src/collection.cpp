@@ -174,7 +174,7 @@ Result<double> Collection::validate_vector(std::span<const float> values) const 
     return std::sqrt(sum_squares);
 }
 
-Result<Mutation> Collection::upsert(Record input) {
+Result<Mutation> Collection::upsert(Record input, const CommitUpsert* commit) {
     if (input.id > max_id) {
         return invalid_id;
     }
@@ -203,19 +203,29 @@ Result<Mutation> Collection::upsert(Record input) {
     if (sequence_ == std::numeric_limits<std::uint64_t>::max()) {
         return sequence_full;
     }
+    input.tags = std::move(tags);
 
     const auto old_slot = find(input.id);
     const auto slot = static_cast<Slot>(rows_.size());
     reserve_for(rows_, rows_.size() + 1);
     reserve_for(vectors_, vectors_.size() + input.vector.size());
     try {
-        for (const auto& tag : tags) {
+        for (const auto& tag : input.tags) {
             auto& slots = postings_[tag];
             reserve_for(slots, slots.size() + 1);
         }
-        live_.insert_or_assign(input.id, slot);
+        const auto [entry, inserted] = live_.try_emplace(input.id, slot);
+        try {
+            if (commit) {
+                (*commit)(input, sequence_ + 1);
+            }
+        } catch (...) {
+            if (inserted) live_.erase(entry);
+            throw;
+        }
+        entry->second = slot;
     } catch (...) {
-        for (const auto& tag : tags) {
+        for (const auto& tag : input.tags) {
             const auto found = postings_.find(tag);
             if (found != postings_.end() && found->second.empty()) {
                 postings_.erase(found);
@@ -225,7 +235,7 @@ Result<Mutation> Collection::upsert(Record input) {
     }
 
     vectors_.insert(vectors_.end(), input.vector.begin(), input.vector.end());
-    rows_.push_back(Row{input.id, std::get<double>(norm), std::move(tags)});
+    rows_.push_back(Row{input.id, std::get<double>(norm), std::move(input.tags)});
     for (const auto& tag : rows_.back().tags) {
         postings_.at(tag).push_back(slot);
         ++posting_work_.updates;
@@ -236,7 +246,7 @@ Result<Mutation> Collection::upsert(Record input) {
     return Mutation{true, ++sequence_};
 }
 
-Result<Mutation> Collection::erase(Id id) {
+Result<Mutation> Collection::erase(Id id, const CommitErase* commit) {
     if (id > max_id) {
         return invalid_id;
     }
@@ -247,9 +257,18 @@ Result<Mutation> Collection::erase(Id id) {
     if (sequence_ == std::numeric_limits<std::uint64_t>::max()) {
         return sequence_full;
     }
+    if (commit) {
+        (*commit)(id, sequence_ + 1);
+    }
     unlink(found->second);
     live_.erase(found);
     return Mutation{true, ++sequence_};
+}
+
+bool Collection::restore_sequence(std::uint64_t sequence) noexcept {
+    if (sequence < sequence_) return false;
+    sequence_ = sequence;
+    return true;
 }
 
 void Collection::unlink(Slot slot) {

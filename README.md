@@ -60,3 +60,17 @@ build/release/rank241 check --fixture grid --case out/exact-b
 ```
 
 Run `make gate-4` to generate the native graph traces and test both regression modes. In `make demo`, select **How the graph searched** to inspect one cutoff failure and one measured shortlist miss. [Trace format](docs/trace.md), [debugger evidence](docs/evidence/04.md)
+
+## Durable local database
+
+```sh
+build/release/rank241 init --db out/example --dim 2 --metric l2sq --seed 241
+build/release/rank241 load --db out/example --input fixtures/grid.jsonl
+build/release/rank241 get --db out/example --id 4958
+build/release/rank241 query --db out/example --request fixtures/query-b.json
+build/release/rank241 explain --db out/example --request fixtures/query-b.json --out out/durable-b
+build/release/rank241 check --db out/example --case out/durable-b
+build/release/rank241 checkpoint --db out/example
+```
+
+Persistent commands hold an exclusive directory lock. The load syncs each mutation. Use `batch --db out/example --input fixtures/ops.jsonl` to share one reopen across several operations. Use `make crash-demo` to compare interruption during an append with interruption after sync. [Storage format](docs/format.md)

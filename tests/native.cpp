@@ -8,6 +8,7 @@
 #include "rank241/debugger.hpp"
 #include "rank241/version.hpp"
 #include "beam.hpp"
+#include "storage_format.hpp"
 
 namespace {
 
@@ -202,5 +203,7 @@ int main() {
     beam_test();
     graph_test();
     debugger_test();
+    constexpr std::array<rank241::storage::Byte, 9> checksum_input{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    require(rank241::storage::crc32c(checksum_input) == 0xe3069283U, "CRC32C reference value");
     return EXIT_SUCCESS;
 }

@@ -24,6 +24,7 @@ struct Failure : std::runtime_error {
     int exit;
     std::optional<std::size_t> line;
     std::optional<std::size_t> committed_prefix;
+    std::optional<std::uint64_t> offset;
 };
 
 template <class T>

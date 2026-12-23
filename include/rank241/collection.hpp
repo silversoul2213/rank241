@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -104,6 +105,9 @@ struct PostingWork {
     std::uint64_t shifted_slots = 0;
 };
 
+using CommitUpsert = std::function<void(const Record&, std::uint64_t)>;
+using CommitErase = std::function<void(Id, std::uint64_t)>;
+
 [[nodiscard]] bool valid_tag(std::string_view tag) noexcept;
 
 class Collection {
@@ -125,8 +129,9 @@ public:
     [[nodiscard]] Collection canonical_copy() const;
     [[nodiscard]] std::string fingerprint() const;
 
-    [[nodiscard]] Result<Mutation> upsert(Record record);
-    [[nodiscard]] Result<Mutation> erase(Id id);
+    [[nodiscard]] Result<Mutation> upsert(Record record, const CommitUpsert* commit = nullptr);
+    [[nodiscard]] Result<Mutation> erase(Id id, const CommitErase* commit = nullptr);
+    [[nodiscard]] bool restore_sequence(std::uint64_t sequence) noexcept;
     [[nodiscard]] Result<double> validate_vector(std::span<const float> vector) const;
     [[nodiscard]] Result<double> validate_query(const Query& query) const;
     [[nodiscard]] double distance(std::span<const float> query, double norm, Slot slot) const noexcept;

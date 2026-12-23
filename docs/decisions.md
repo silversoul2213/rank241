@@ -23,3 +23,7 @@ The graph indexes storage slots. A stale version stays reachable for navigation 
 ## 04 · Attribute each target before aggregating
 
 The debugger compares the exact eligible list, the exact global prefix, the graph shortlist and the returned hits from one snapshot. It uses base-layer events to explain what happened during traversal when the trace is complete. Case replay and quality expectations are explicit. [Trace format](trace.md)
+
+## 05 · Publish the snapshot before rotating the log
+
+A checkpoint installs its checksummed snapshot before replacing the WAL. The new log header names the snapshot sequence it requires. If a process dies between the two publications, the old log is still available and recovery verifies its frames while suppressing mutations the snapshot already covers. [Storage format](format.md)

@@ -40,8 +40,12 @@ def ticket_replay(entries, report, frozen):
     artifact = report / "ticket-case"
     request_path = report / "ticket-request.json"
     capture(request_path, local_query)
-    command = ["build/bench/rank241", "explain", "--dim", "384", "--metric", "cosine", "--input", str(source),
-               "--request", str(request_path), "--out", str(artifact), "--seed", "241"]
+    common = ["--dim", "384", "--metric", "cosine", "--seed", "241"]
+    if (artifact / "case.json").exists():
+        command = ["build/bench/rank241", "check", *common, "--rows", str(source), "--case", str(artifact)]
+    else:
+        command = ["build/bench/rank241", "explain", *common, "--input", str(source),
+                   "--request", str(request_path), "--out", str(artifact)]
     subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
     case = json.loads((artifact / "case.json").read_text())
     assert case["observed_ids"] == parse_ids(representative["ids"])

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: If you use Rank 241, please cite this software and name the workload and run ID.
+title: Rank 241
+type: software
+authors:
+  - family-names: Agrawal
+    given-names: Somil
+version: 0.1.0
+abstract: A C++20 embedded vector database and debugger for filtered nearest-neighbor search.

@@ -1,93 +1,73 @@
-# Rank 241
+# Rank 241 · Why did search return zero when 100 records matched?
 
-Why did search return zero when 100 records matched?
+[![The exact replay at L=40 shows a 100-point offset cluster and ten empty result slots](docs/assets/opening.webp)](http://127.0.0.1:4173/#filter=B&cutoff=40&plan=exact_post)
 
-Rank 241 is a C++20 experiment in filtered vector retrieval. It compares a global shortlist with exact search over eligible IDs, using an independent grid oracle to make the difference reproducible.
+Rank 241 is an embedded C++20 vector database and query debugger. The still
+opens the replay on your machine once the loopback preview is running.
+[Local preview and static download](docs/deploy.md)
 
-## Core setup
+## Try it locally
 
-Use a C++20 compiler (Apple Clang 17 or the GCC on Ubuntu 24.04), GNU Make and CPython 3.12. The project uses CMake 3.31.6 and NumPy 2.2.6 in a local environment. The optional web workflow targets Node 20.20.0.
+Use a C++20 compiler, GNU Make, CPython 3.12 and Node 20.20.0.
 
 ```sh
 make doctor
 make setup-core
-make build
-make fixtures
-make test
-make gate-0
-```
-
-Budget 250 MiB for the core environment, native builds and synthetic fixtures. Initial setup needs PyPI access and downloads about 55 MB of wheels. Once installed, native builds and the grid check work offline. To provision offline, first use `python3.12 -m pip download --require-hashes --only-binary=:all: -r tools/core.lock -d wheelhouse` on the target platform, then set `PIP_NO_INDEX=1 PIP_FIND_LINKS=wheelhouse` for `make setup-core`.
-
-With system CMake 3.21 or newer, a native-only build works with `cmake --preset release` and `cmake --build --preset release`. The `sanitize` preset runs AddressSanitizer and UndefinedBehaviorSanitizer in Linux CI. Apple Clang 17 on the tested macOS 27 host hangs during AddressSanitizer startup. [LLVM issue](https://github.com/llvm/llvm-project/issues/200447)
-
-See [status](STATUS.md), [design decisions](docs/decisions.md) and [references](docs/references.md).
-
-## Exact search from the CLI
-
-```sh
-make gate-1
-build/release/rank241 query --dim 2 --input fixtures/grid.jsonl --request fixtures/query-b.json
-build/release/rank241 explain --dim 2 --input fixtures/grid.jsonl --request fixtures/query-b.json --out out/grid-b
-build/release/rank241 batch --dim 2 --input fixtures/ops.jsonl
-```
-
-The query scores the whole grid and filters the closest 40. The explanation includes the first eligible ID and the global depth required to return all ten. Read `out/grid-b/explanation.txt` for the short version. The in-memory commands accept JSON Lines row input and keep vectors local.
-
-## Local replay
-
-With [core setup](#core-setup) complete and Node 20.20.0 active, run
-
-```sh
+make build fixtures test
 make setup-web
 make demo
 ```
 
-Open the loopback URL printed by the preview. Press **Find first match** or use the range input to step from 240 to 241. **Filter first** switches to the exact posting scan. The demo uses a baked native ranking, with network access needed only for initial setup. The browser automation downloads Chromium on first setup if it has not already been cached. Budget 400 MiB for the web tools and browser cache.
+Open the printed URL. Choose **Find first match** to go from zero at 240 to
+ID 4958 at 241. At 300 the last slot fills with ID 5059. Choose **Filter first**
+to get the exact ten directly from the posting list.
+[Geometry and independent verification](docs/evidence/01.md)
 
-Run `make gate-2` for the production browser tests. Serve `web/dist` with a local static server for an offline preview after building.
-
-## Graph smoke check
-
-Run `make gate-3` for the native HNSW tests and the unfiltered synthetic recall curve. It also reruns the earlier gates. On the tested macOS host the sanitizer step uses a local Ubuntu Clang container. Start your local Docker runtime before the gate on that host. Use `make sanitize-test SANITIZER=local` with a working local sanitizer toolchain. [Graph design](docs/hnsw.md), [smoke evidence](docs/evidence/03.md)
-
-## Inspect a miss
+Run the original request from the repository root.
 
 ```sh
-make fixtures
-build/release/rank241 explain --fixture grid --request fixtures/query-b.json --out out/exact-b
-build/release/rank241 check --fixture grid --case out/exact-b
+build/release/rank241 query --fixture grid --request fixtures/query-b.json
 ```
 
-Run `make gate-4` to generate the native graph traces and test both regression modes. In `make demo`, select **How the graph searched** to inspect one cutoff failure and one measured shortlist miss. [Trace format](docs/trace.md), [debugger evidence](docs/evidence/04.md)
+The request uses query `[49.25,49.375]`, tag B, squared L2, k=10 and L=40.
+It returns `hits: []` with `eligible_count: 100`. At L=300 the ordered IDs are
+`4958, 5058, 4858, 5158, 4758, 5258, 4658, 5358, 4959, 5059`.
+[Exact counts and ranks](docs/evidence/01.md)
 
-## Durable local database
+- [Read the graph code](src/hnsw.cpp) and follow the [construction and query walkthrough](docs/hnsw.md).
+- [Crash the database](docs/format.md) with `make crash-demo` and follow the bytes across recovery.
+- [Audit your own results](examples/README.md) with a synthetic case, a deliberately failing quality check and its repair.
+- [Reproduce the benchmarks](docs/method.md) with the frozen selection and independent oracle.
 
-```sh
-build/release/rank241 init --db out/example --dim 2 --metric l2sq --seed 241
-build/release/rank241 load --db out/example --input fixtures/grid.jsonl
-build/release/rank241 get --db out/example --id 4958
-build/release/rank241 query --db out/example --request fixtures/query-b.json
-build/release/rank241 explain --db out/example --request fixtures/query-b.json --out out/durable-b
-build/release/rank241 check --db out/example --case out/durable-b
-build/release/rank241 checkpoint --db out/example
-```
+## What the measurements showed
 
-Persistent commands hold an exclusive directory lock. The load syncs each mutation. Use `batch --db out/example --input fixtures/ops.jsonl` to share one reopen across several operations. Use `make crash-demo` to compare interruption during an append with interruption after sync. [Storage format](docs/format.md)
+![Measured recall@10 versus p95 query latency on held-out scale and BANKING77 workloads](docs/assets/quality-latency.svg)
 
-Query requests can select `expand`, `static` or `adaptive`. The optional `planner` object accepts `threshold`, `max_limit` and `max_attempts`. Defaults are 256, 1,280 and six graph calls. The starting cutoff defaults to four times k. The replay's **Compare planner work** control shows every measured native attempt and exact fallback. [Planner evidence](docs/evidence/06.md)
+On the Apple M1 reference runs, exact postings had the lowest median-pass p95
+on the clustered scale and broad BANKING77 slices. At seed 241 the corresponding
+p95 values were 1.969 ms and 0.430 ms with recall 1.000. Adaptive and static
+produced the same IDs and work counters on the primary slices. The largest
+paired adaptive slowdown had equal work for both policies, so timing alone
+cannot explain it. A separate bounded synthetic case shows adaptive choosing
+the costlier path. [Held-out evidence](docs/evidence/07.md) · [Failure cases](docs/failures.md)
+· [Reference pass rows](docs/assets/reference-measurements.csv)
 
-## Reproduce the evaluation
+## Scope
 
-```sh
-make setup-bench
-make data-smoke
-make bench-smoke
-make data-scale
-make data-tickets
-make tune
-make bench-final
-make report
-```
+The native engine implements exact scans, tag postings, HNSW, planner retries
+and a checksummed write-ahead log. Each collection uses one local writer, one
+dimension and metric, and RAM-resident vectors. Reopening rebuilds the graph
+in canonical live ID order. Use the same build and fingerprint for strict
+trace replay. The benchmark baseline uses hnswlib in its own executable.
+[Storage guarantees](docs/format.md) · [Graph](docs/hnsw.md) · [Trace format](docs/trace.md)
 
-The Apple arm64 setup downloads about 160 MB of Python wheels and about 95 MB of public model and dataset files. Allocate several GiB for the isolated environment and raw observations. The benchmark timings and plots are generated locally. The smoke preset is the small option. Run `make gate-7` to verify the saved outputs and replay. [Method](docs/method.md), [data and attribution](docs/data.md)
+Native Release was verified on macOS arm64 and the sanitizer suite on Linux
+arm64. CI also targets Linux x86_64. The crash suite checks process death on
+local APFS. The measured workloads establish retrieval fidelity within supplied
+tags. [Platform coverage](docs/evidence/05.md) · [Data and attribution](docs/data.md)
+
+Somil Agrawal designed the experiment and commissioned implementation with
+Codex assistance. Feedback can use a synthetic reproduction or the author's GitHub profile.
+[Contributing](CONTRIBUTING.md) · [GitHub](https://github.com/silversoul2213)
+· [Citation](CITATION.cff) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
+· [Status](STATUS.md)

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { GridReplay, State } from '../src/replay';
+import { setCutoff } from './cutoff';
 
 const grid = JSON.parse(readFileSync(new URL('../public/replays/grid.json', import.meta.url), 'utf8')) as GridReplay;
 const artifacts = fileURLToPath(new URL('../../artifacts/phase-02/', import.meta.url));
@@ -27,14 +28,6 @@ async function verify(page: Page, state: State): Promise<void> {
   }
   const work = state.plan === 'exact_post' ? grid.global_scan : filter.posting_scan;
   await expect(page.locator('#distance-count')).toHaveText(work.distance_evaluations.toLocaleString('en'));
-}
-
-async function setCutoff(page: Page, value: number): Promise<void> {
-  await page.locator('#cutoff').evaluate((range: HTMLInputElement, cutoff) => {
-    range.value = String(cutoff);
-    range.dispatchEvent(new Event('input', { bubbles: true }));
-    range.dispatchEvent(new Event('change', { bubbles: true }));
-  }, value);
 }
 
 test('opening state, every cutoff, switch, filter-first, history and copy', async ({ page, context }) => {

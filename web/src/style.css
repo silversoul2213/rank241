@@ -151,6 +151,8 @@ input[type="range"] { width: 100%; min-width: 0; accent-color: #955614; height: 
 #explanation { min-height: 34px; margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 26px; }
 .graph-entry { margin: 0 0 24px; }
+.guide-nav { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 14px 0 28px; font-size: 14px; }
+.guide-nav a { color: #225aa7; text-underline-offset: 3px; }
 details { padding: 10px 14px; min-width: 0; }
 summary { cursor: pointer; color: #344a42; font-size: 13px; font-weight: 680; }
 summary span { padding-left: 4px; font-family: ui-monospace, monospace; }

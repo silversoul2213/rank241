@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Derive Rank 241 and distinguish a global cutoff loss from an HNSW shortlist miss.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <title>Why the first hit is rank 241</title>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to article</a>
+  <header><nav class="frame" aria-label="Project"><a href="../">Rank 241 replay</a><a href="cases.html">Case gallery</a></nav></header>
+  <main class="frame" id="main" tabindex="-1">
+    <article>
+      <h1>Why the first hit is rank 241</h1>
+      <p class="lede">A filter matches 100 rows, and search returns zero. A perfect global ranking produces the same empty response when the first eligible row sits just outside the retained prefix.</p>
+      <figure>
+        <img src="evidence/rank-241.webp" alt="At cutoff 241, the first of ten slots contains ID 4958 and the offset cluster stays fixed.">
+        <figcaption><a href="../#filter=B&amp;cutoff=241&amp;plan=exact_post">Open the first-hit replay</a>.</figcaption>
+      </figure>
+      <h2 id="derive">Work out the rank</h2>
+      <p>Place one record at each integer point in a 100 × 100 grid. The ID is <code>100*y+x</code>. From query (49.25, 49.375), rank by squared distance and then by increasing ID. Filter B covers x from 58 to 67 and y from 45 to 54. Its closest point, (58, 49), has ID 4958.</p>
+      <p>Scale both coordinates by eight so distances can be compared using integers. The squared distance to (58, 49) after scaling is 4,909. Count every point whose squared distance is smaller, plus ties with a smaller ID. That count is 240. At L=241, ID 4958 survives the exact global prefix. The tenth B neighbor is ID 5059 at rank 300.</p>
+      <p>Filter A covers x from 45 to 54 and the same y range. At L=40 it returns ten. Both filters match 1% of the collection. Filter-first visits the 100 matching IDs directly. The exact global scan evaluates 10,000 distances at every cutoff.</p>
+      <h2>Global selectivity hides where matches sit</h2>
+      <p>Run each of the 10,000 grid offsets against B and against spread-out S, which selects x ending in 8 and y ending in 4. At L=1,000, S fills all ten slots on 6,941 queries, while B does so on 1,477. At L=40, B fills more queries even though S has higher mean recall.</p>
+      <table>
+        <caption>Exact pilot on the fixed grid</caption>
+        <thead><tr><th scope="col">Mask</th><th scope="col">L</th><th scope="col">Empty</th><th scope="col">Full ten</th><th scope="col">Mean recall</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B</th><td>40</td><td>9,753</td><td>147</td><td>1.938%</td></tr>
+          <tr><th scope="row">S</th><td>40</td><td>5,942</td><td>0</td><td>4.058%</td></tr>
+          <tr><th scope="row">B</th><td>1,000</td><td>8,252</td><td>1,477</td><td>15.943%</td></tr>
+          <tr><th scope="row">S</th><td>1,000</td><td>0</td><td>6,941</td><td>96.096%</td></tr>
+        </tbody>
+      </table>
+      <p><a href="evidence/grid-sweep.csv">Native pilot rows</a>. Regenerate and compare with the independent NumPy oracle using <code>make gate-1</code>.</p>
+      <h2>Follow one missing neighbor</h2>
+      <p>Start with an exact filtered target. Check its membership in the exact global prefix and the graph shortlist, then read the trace. In the 5,000-vector smoke case the exact rank of ID 2645 is nine at L=10. The graph returned ten other results and never scored 2645 at layer zero. This is a shortlist miss. In the B grid case, the exact prefix itself excludes the target at L=40.</p>
+      <figure>
+        <img src="evidence/graph-miss.webp" loading="lazy" alt="Native smoke replay lists ID 2645 at exact rank 9, absent from the graph shortlist and the returned IDs.">
+        <figcaption><a href="../?view=graph-miss">Inspect the recorded graph miss</a>.</figcaption>
+      </figure>
+      <h2>Exact postings had the lower tail latency</h2>
+      <p>On an Apple M1, exact postings had the lowest median-pass p95 on both primary held-out slices for all three seeds. At seed 241 the scale slice recorded 1.969 ms for exact compared with 3.913 ms for static and 3.842 ms for adaptive. BANKING77 broad tags recorded 0.430, 0.634 and 0.641 ms, respectively. Exact recall was 1.000 in both. The frozen policies did the same recorded work and fell short of the 10% adaptive improvement criterion.</p>
+      <figure>
+        <img src="evidence/quality-latency.svg" loading="lazy" alt="Measured recall and latency for the primary policy slices and the unfiltered native and hnswlib controls.">
+        <figcaption><a href="evidence/reference-measurements.csv">Per-pass values and denominators</a> · <a href="evidence/reference.json">Reference run IDs</a> · <a href="evidence/depth-cdf.svg">Exact depth chart</a> · <a href="evidence/miss-breakdown.svg">Per-ID breakdown</a></figcaption>
+      </figure>
+      <p>In the held-out ticket replay, row 101 was the sixth exact filtered neighbor and eleventh globally, beyond L=10. The fixed graph plan underfilled 697 of 2,310 broad-tag queries at seed 241. The supplied tags are part of the experiment. The oracle measures agreement with the nearest vectors inside them. <a href="../?view=tickets">Open the ticket replay</a> · <a href="https://huggingface.co/datasets/PolyAI/banking77">BANKING77 (CC BY 4.0)</a>.</p>
+      <h2 id="reproduce">Run the original request</h2>
+      <p>From a checkout after <code>make build fixtures</code>, run the stored query on the synthetic grid.</p>
+      <pre><code>build/release/rank241 explain --fixture grid --request fixtures/query-b.json --out out/case-b</code></pre>
+      <p>Review the exact depth and the missing ID table in the generated case. <a href="cases.html">Browse the cases and download the synthetic request files</a>.</p>
+    </article>
+  </main>
+  <footer class="frame"><p>Somil Agrawal · <a href="https://github.com/silversoul2213">GitHub profile</a></p></footer>
+</body>
+</html>

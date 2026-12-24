@@ -11,6 +11,9 @@
 /web/test-results/
 /web/playwright-report/
 /web/public/replays/
+/web/public/guide/evidence/
+/web/public/guide/licenses/
+/web/public/guide/synthetic-cases.zip
 /fixtures/*.jsonl
 /fixtures/query-?.json
 /fixtures/*.generated.json

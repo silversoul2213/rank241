@@ -15,6 +15,8 @@ BENCH_PYTHON := .venv-bench/bin/python
 .PHONY: crash-demo gate-5 gate-6
 .PHONY: setup-bench bench-build data-smoke data-scale data-tickets
 .PHONY: bench-smoke tune bench-final report gate-7
+.PHONY: release-site release-preview release-media gate-8 verify-all
+RELEASE_PORT := 4174
 
 help:
 	@printf '%s\n' \
@@ -42,7 +44,10 @@ help:
 	  'make tune       Freeze a shared policy from validation (minutes)' \
 	  'make bench-final Run the frozen three-seed evaluation (minutes)' \
 	  'make report     Write the measured charts, report and ticket replay' \
-	  'make gate-7     Rebuild evaluation summaries from native observations'
+	  'make gate-7     Rebuild evaluation summaries from native observations' \
+	  'make release-preview Serve the packaged site locally at /rank241/' \
+	  'make gate-8     Check packaged links, cases, browser recordings and content' \
+	  'make verify-all Run all gates and test the quickstart in a fresh checkout'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -77,6 +82,7 @@ setup-web:
 web-bundle:
 	mkdir -p web/public/replays
 	cp artifacts/phase-01/grid-replay.json web/public/replays/grid.json
+	$(PYTHON) tools/release.py prepare
 	npm --prefix web run build
 
 web-build: build fixtures
@@ -151,3 +157,22 @@ gate-7: gate-6
 	$(BENCH_PYTHON) tools/bench_report.py --verify
 	$(MAKE) web-bundle
 	npm --prefix web test -- tests/tickets.spec.ts
+
+release-site: web-build
+	$(PYTHON) tools/release.py pack-site
+
+release-preview: release-site
+	$(PYTHON) -m http.server $(RELEASE_PORT) --bind 127.0.0.1 --directory artifacts/phase-08/serve
+
+release-media:
+	npm --prefix web test -- --config release.config.ts tests/record.spec.ts
+	$(PYTHON) tools/release_media.py
+
+gate-8: gate-7
+	$(MAKE) release-site
+	npm --prefix web test -- --config release.config.ts tests/release.spec.ts
+	$(MAKE) release-media
+	$(PYTHON) tools/release.py verify
+
+verify-all: gate-8
+	sh tools/clean_release.sh

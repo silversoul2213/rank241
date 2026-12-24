@@ -133,12 +133,13 @@ function plot(canvas: HTMLCanvasElement, grid: GridReplay, manifest: Manifest, e
   }
 }
 
-export async function mountGraph(panel: HTMLElement, grid: GridReplay): Promise<void> {
+export async function mountGraph(panel: HTMLElement, grid: GridReplay, initial: CaseKey): Promise<void> {
   const template = document.querySelector<HTMLTemplateElement>('#graph-template')!;
-  let playback = await load('graph-grid');
+  let playback = await load(initial);
   panel.replaceChildren(template.content.cloneNode(true));
   const get = <T extends HTMLElement>(id: string) => panel.querySelector<T>('#' + id)!;
   const choose = get<HTMLSelectElement>('graph-case');
+  choose.value = initial;
   const layer = get<HTMLSelectElement>('graph-layer');
   const target = get<HTMLSelectElement>('graph-target');
   const range = get<HTMLInputElement>('graph-step');

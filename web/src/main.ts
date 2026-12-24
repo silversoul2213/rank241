@@ -10,7 +10,8 @@ function element<T extends HTMLElement>(id: string): T {
 
 const format = new Intl.NumberFormat('en');
 
-function revealPanel(entry: string, button: string, container: string, load: (panel: HTMLElement) => Promise<void>): void {
+function revealPanel(entry: string, button: string, container: string, load: (panel: HTMLElement) => Promise<void>,
+    openOnLoad = false): void {
   element(entry).hidden = false;
   const control = element<HTMLButtonElement>(button);
   const panel = element(container);
@@ -28,8 +29,13 @@ function revealPanel(entry: string, button: string, container: string, load: (pa
       panel.textContent = error instanceof Error ? error.message : 'Could not load the replay.';
     } finally {
       control.disabled = false;
+      if (openOnLoad && document.activeElement === document.body) control.focus({ preventScroll: true });
     }
   });
+  if (openOnLoad) {
+    control.click();
+    control.scrollIntoView({ block: 'start' });
+  }
 }
 
 function openReplay(grid: GridReplay): void {
@@ -44,6 +50,7 @@ function openReplay(grid: GridReplay): void {
   const slots = element('slots');
   const ruler = element('rank-ruler');
   const maximum = maximumCutoff(grid);
+  const view = new URLSearchParams(location.search).get('view');
   let state = readState(grid);
   let jumpTimer: number | undefined;
 
@@ -183,16 +190,16 @@ function openReplay(grid: GridReplay): void {
   });
   revealPanel('graph-entry', 'open-graph', 'graph-panel', async panel => {
     const { mountGraph } = await import('./graph-replay');
-    await mountGraph(panel, grid);
-  });
+    await mountGraph(panel, grid, view === 'graph-miss' ? 'graph-miss' : 'graph-grid');
+  }, view === 'graph-miss' || view === 'graph-grid');
   revealPanel('planner-entry', 'open-planner', 'planner-panel', async panel => {
     const { mountPlanner } = await import('./planner-replay');
     await mountPlanner(panel);
-  });
+  }, view === 'planner');
   revealPanel('tickets-entry', 'open-tickets', 'tickets-panel', async panel => {
     const { mountTickets } = await import('./ticket-replay');
     await mountTickets(panel);
-  });
+  }, view === 'tickets');
   new ResizeObserver(() => drawPlot(canvas, grid, state, visibleHits(grid, state))).observe(canvas);
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => performance.mark('rank241-ready')));

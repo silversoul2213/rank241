@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <title>Rank 241 case gallery</title>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to cases</a>
+  <header><nav class="frame" aria-label="Project"><a href="../">Rank 241 replay</a><a href="article.html">Illustrated walkthrough</a></nav></header>
+  <main class="frame" id="main" tabindex="-1">
+    <h1>Case gallery</h1>
+    <p class="lede">Trace a cutoff failure, a graph miss, a repair, and a held-out ticket query.</p>
+    <div class="cases">
+      <section class="case">
+        <h2><a href="../#filter=B&amp;cutoff=240&amp;plan=exact_post">The exact cutoff</a></h2>
+        <p>At 240, all ten slots are empty. Move one step to see ID 4958.</p>
+      </section>
+      <section class="case">
+        <h2><a href="../?view=graph-miss">The graph shortlist miss</a></h2>
+        <p>The native smoke trace returns ten with 90% recall. Look for ID 2645 at exact rank nine.</p>
+      </section>
+      <section class="case">
+        <h2><a href="../#filter=B&amp;cutoff=40&amp;plan=exact_filtered">Filter-first repair</a></h2>
+        <p>Score all 100 postings directly and recover the exact filtered ten.</p>
+      </section>
+      <section class="case">
+        <h2><a href="../?view=tickets">Held-out BANKING77 ticket</a></h2>
+        <p>Compare the returned row IDs with the exact filtered neighbors and their global ranks.</p>
+      </section>
+      <section class="case">
+        <h2><a href="../?view=planner">Planner work by attempt</a></h2>
+        <p>See how retries and exact fallback contribute to the query total.</p>
+      </section>
+    </div>
+    <p><a href="synthetic-cases.zip" download>Download the synthetic examples and schemas</a> for local use.</p>
+  </main>
+  <footer class="frame"><p><a href="attribution.html">Attribution and licenses</a></p></footer>
+</body>
+</html>

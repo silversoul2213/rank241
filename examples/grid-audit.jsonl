@@ -1,0 +1,2 @@
+{"query_id":"synthetic-cutoff","vector":[49.25,49.375],"tag":"B","k":10,"limit":40,"returned_ids":[]}
+{"query_id":"synthetic-local","vector":[49.25,49.375],"tag":"B","k":10,"limit":40}

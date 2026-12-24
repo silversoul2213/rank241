@@ -189,6 +189,10 @@ function openReplay(grid: GridReplay): void {
     const { mountPlanner } = await import('./planner-replay');
     await mountPlanner(panel);
   });
+  revealPanel('tickets-entry', 'open-tickets', 'tickets-panel', async panel => {
+    const { mountTickets } = await import('./ticket-replay');
+    await mountTickets(panel);
+  });
   new ResizeObserver(() => drawPlot(canvas, grid, state, visibleHits(grid, state))).observe(canvas);
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => performance.mark('rank241-ready')));

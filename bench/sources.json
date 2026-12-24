@@ -1,0 +1,72 @@
+{
+  "dataset": {
+    "files": {
+      "README.md": {
+        "git_blob": "1482853dcfde202acd81668114dc9c5d7f6e7043",
+        "size": 13049
+      },
+      "data/test-00000-of-00001.parquet": {
+        "sha256": "1f40f777c33f0edfa6c530ff84fe2878db6490838c12d22d036f626948905341",
+        "size": 92409
+      },
+      "data/train-00000-of-00001.parquet": {
+        "sha256": "8dc89b87a188509c42cce5a086e8f7c1ff4a225bdd9ae3f23e6cdfa5806e363a",
+        "size": 293553
+      }
+    },
+    "license": "cc-by-4.0",
+    "repository": "datasets/PolyAI/banking77",
+    "revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6"
+  },
+  "model": {
+    "files": {
+      "1_Pooling/config.json": {
+        "git_blob": "d1514c3162bbe87b343f565fadc62e6c06f04f03",
+        "size": 190
+      },
+      "README.md": {
+        "git_blob": "44af2e3b0fa3a0b6239e48422972bf755f28fde0",
+        "size": 10502
+      },
+      "config.json": {
+        "git_blob": "72b987fd805cfa2b58c4c8c952b274a11bfd5a00",
+        "size": 612
+      },
+      "config_sentence_transformers.json": {
+        "git_blob": "fd1b291129c607e5d49799f87cb219b27f98acdf",
+        "size": 116
+      },
+      "model.safetensors": {
+        "sha256": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+        "size": 90868376
+      },
+      "modules.json": {
+        "git_blob": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43",
+        "size": 349
+      },
+      "sentence_bert_config.json": {
+        "git_blob": "59d594003bf59880a884c574bf88ef7555bb0202",
+        "size": 53
+      },
+      "special_tokens_map.json": {
+        "git_blob": "e7b0375001f109a6b8873d756ad4f7bbb15fbaa5",
+        "size": 112
+      },
+      "tokenizer.json": {
+        "git_blob": "cb202bfe2e3c98645018a6d12f182a434c9d3e02",
+        "size": 466247
+      },
+      "tokenizer_config.json": {
+        "git_blob": "c79f2b6a0cea6f4b564fed1938984bace9d30ff0",
+        "size": 350
+      },
+      "vocab.txt": {
+        "git_blob": "fb140275c155a9c7c5a3b3e0e77a9e839594a938",
+        "size": 231508
+      }
+    },
+    "license": "apache-2.0",
+    "repository": "models/sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  }
+}

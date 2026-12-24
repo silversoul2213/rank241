@@ -7,11 +7,14 @@ CTEST ?= $(if $(wildcard .venv/bin/ctest),.venv/bin/ctest,ctest)
 CLI := build/release/rank241
 DEMO_PORT ?= 4173
 SANITIZER ?= auto
+BENCH_PYTHON := .venv-bench/bin/python
 
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
 .PHONY: setup-web web-bundle web-build demo gate-2
 .PHONY: sanitize-test gate-3 gate-4
 .PHONY: crash-demo gate-5 gate-6
+.PHONY: setup-bench bench-build data-smoke data-scale data-tickets
+.PHONY: bench-smoke tune bench-final report gate-7
 
 help:
 	@printf '%s\n' \
@@ -30,7 +33,16 @@ help:
 	  'make gate-4     Verify missing-ID evidence, local audits, cases and graph playback' \
 	  'make gate-5     Exercise durable files, interrupted writes and checkpoint recovery' \
 	  'make crash-demo Run the two short synchronized recovery examples' \
-	  'make gate-6     Check planner fill, bounded retries and native work playback'
+	  'make gate-6     Check planner fill, bounded retries and native work playback' \
+	  'make setup-bench Install local embedding wheels (~160 MB on Apple arm64)' \
+	  'make data-smoke Prepare the small synthetic benchmark (seconds)' \
+	  'make data-scale Prepare 100,000 synthetic base vectors (seconds)' \
+	  'make data-tickets Encode BANKING77 on CPU (~95 MB model download)' \
+	  'make bench-smoke Run the small native comparison (seconds)' \
+	  'make tune       Freeze a shared policy from validation (minutes)' \
+	  'make bench-final Run the frozen three-seed evaluation (minutes)' \
+	  'make report     Write the measured charts, report and ticket replay' \
+	  'make gate-7     Rebuild evaluation summaries from native observations'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -103,3 +115,39 @@ gate-6: gate-5
 
 crash-demo: build
 	$(CORE_PYTHON) tools/check_storage.py $(CLI) --demo
+
+setup-bench:
+	sh tools/setup_bench.sh "$(PYTHON)"
+	$(PYTHON) tools/bench_sources.py hnswlib
+
+bench-build:
+	$(PYTHON) tools/bench_sources.py hnswlib
+	$(CMAKE) --preset benchmark
+	$(CMAKE) --build --preset benchmark --parallel 2
+
+data-smoke:
+	$(CORE_PYTHON) tools/bench_data.py smoke
+
+data-scale:
+	$(CORE_PYTHON) tools/bench_data.py scale
+
+data-tickets:
+	HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false $(BENCH_PYTHON) tools/data_tickets.py
+
+bench-smoke: bench-build data-smoke
+	$(CORE_PYTHON) tools/bench_runs.py smoke
+
+tune: bench-build data-smoke data-scale data-tickets
+	$(CORE_PYTHON) tools/bench_runs.py tune
+
+bench-final: tune
+	$(CORE_PYTHON) tools/bench_runs.py final
+
+report:
+	$(BENCH_PYTHON) tools/bench_report.py
+
+gate-7: gate-6
+	$(MAKE) bench-final
+	$(BENCH_PYTHON) tools/bench_report.py --verify
+	$(MAKE) web-bundle
+	npm --prefix web test -- tests/tickets.spec.ts

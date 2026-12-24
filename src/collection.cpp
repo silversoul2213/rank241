@@ -161,6 +161,22 @@ std::string Collection::fingerprint() const {
     return "fnv1a64:" + digest.hex();
 }
 
+CollectionMemory Collection::memory() const noexcept {
+    CollectionMemory result{vectors_.size() * sizeof(float), vectors_.capacity() * sizeof(float),
+        rows_.capacity() * sizeof(Row), 0,
+        live_.size() * sizeof(decltype(live_)::value_type) + live_.bucket_count() * sizeof(void*), 0, 0};
+    for (const auto& row : rows_) {
+        result.tag_bytes += row.tags.capacity() * sizeof(std::string);
+        for (const auto& tag : row.tags) result.tag_bytes += tag.size();
+    }
+    for (const auto& [tag, slots] : postings_) {
+        result.tag_bytes += tag.size();
+        result.posting_slot_bytes += slots.size() * sizeof(Slot);
+        result.posting_capacity_bytes += slots.capacity() * sizeof(Slot);
+    }
+    return result;
+}
+
 Result<double> Collection::validate_vector(std::span<const float> values) const {
     if (values.size() != settings_.dimensions) {
         return Status{"dimension_mismatch", "vector dimension must match the collection"};

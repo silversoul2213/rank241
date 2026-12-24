@@ -144,6 +144,16 @@ struct PostingWork {
     std::uint64_t shifted_slots = 0;
 };
 
+struct CollectionMemory {
+    std::size_t vector_bytes;
+    std::size_t vector_capacity_bytes;
+    std::size_t row_capacity_bytes;
+    std::size_t tag_bytes;
+    std::size_t id_index_estimated_bytes;
+    std::size_t posting_slot_bytes;
+    std::size_t posting_capacity_bytes;
+};
+
 using CommitUpsert = std::function<void(const Record&, std::uint64_t)>;
 using CommitErase = std::function<void(Id, std::uint64_t)>;
 
@@ -167,6 +177,7 @@ public:
     [[nodiscard]] std::vector<Slot> ordered_live_slots() const;
     [[nodiscard]] Collection canonical_copy() const;
     [[nodiscard]] std::string fingerprint() const;
+    [[nodiscard]] CollectionMemory memory() const noexcept;
 
     [[nodiscard]] Result<Mutation> upsert(Record record, const CommitUpsert* commit = nullptr);
     [[nodiscard]] Result<Mutation> erase(Id id, const CommitErase* commit = nullptr);

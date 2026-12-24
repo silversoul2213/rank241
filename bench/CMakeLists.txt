@@ -1,0 +1,15 @@
+set(RANK241_HNSWLIB "${PROJECT_SOURCE_DIR}/data/cache/hnswlib-0.8.0" CACHE PATH "Verified hnswlib archive")
+if(NOT EXISTS "${RANK241_HNSWLIB}/hnswlib/hnswlib.h")
+  message(FATAL_ERROR "Run tools/bench_sources.py to cache the pinned hnswlib sources")
+endif()
+
+foreach(target IN ITEMS rank241_bench rank241_hnswlib)
+  add_executable(${target} runner.cpp ../cli/protocol.cpp)
+  target_link_libraries(${target} PRIVATE rank241_engine)
+  target_include_directories(${target} PRIVATE ../cli)
+  target_include_directories(${target} SYSTEM PRIVATE ../third_party)
+  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endforeach()
+
+target_compile_definitions(rank241_hnswlib PRIVATE RANK241_COMPARE_HNSWLIB)
+target_include_directories(rank241_hnswlib SYSTEM PRIVATE "${RANK241_HNSWLIB}")

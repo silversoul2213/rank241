@@ -105,6 +105,11 @@
         <button class="button secondary" id="open-planner" type="button" aria-expanded="false" aria-controls="planner-panel">Compare planner work</button>
         <section class="panel" id="planner-panel" aria-label="Recorded plan comparison" hidden></section>
       </section>
+      <section class="graph-entry" id="tickets-entry" aria-labelledby="tickets-label" hidden>
+        <h2 id="tickets-label" class="sr-only">Ticket replay</h2>
+        <button class="button secondary" id="open-tickets" type="button" aria-expanded="false" aria-controls="tickets-panel">Real text</button>
+        <section class="panel" id="tickets-panel" aria-label="Held-out ticket query" hidden></section>
+      </section>
       <p class="sr-only" id="announcement" aria-live="polite"></p>
     </main>
     <template id="graph-template">
@@ -135,6 +140,22 @@
         </div>
       </div>
       <details><summary>Run this search locally</summary><pre id="graph-command"></pre></details>
+    </template>
+    <template id="tickets-template">
+      <header class="graph-head">
+        <div><h2>Held-out ticket query</h2><p id="ticket-query"></p></div>
+      </header>
+      <p id="ticket-meta"></p>
+      <p id="ticket-results"></p>
+      <table aria-label="Exact filtered ticket neighbors">
+        <thead><tr><th scope="col">Ticket ID</th><th scope="col">Global rank</th>
+          <th scope="col">Returned</th><th scope="col">Evidence</th></tr></thead>
+        <tbody id="ticket-targets"></tbody>
+      </table>
+      <p id="ticket-fraction"></p>
+      <p class="ticket-credit">Ticket labels are supplied by the experiment. The exact comparison uses cosine distance.
+        <a href="https://huggingface.co/datasets/PolyAI/banking77">BANKING77 (CC BY 4.0)</a>
+      </p>
     </template>
     <template id="planner-template">
       <header class="graph-head">

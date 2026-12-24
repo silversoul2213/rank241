@@ -17,11 +17,22 @@
         "RANK241_SANITIZE": "ON",
         "RANK241_GRAPH_INVARIANTS": "ON"
       }
+    },
+    {
+      "name": "benchmark",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/bench",
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "RANK241_BENCHMARKS": "ON",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
     }
   ],
   "buildPresets": [
     {"name": "release", "configurePreset": "release"},
-    {"name": "sanitize", "configurePreset": "sanitize"}
+    {"name": "sanitize", "configurePreset": "sanitize"},
+    {"name": "benchmark", "configurePreset": "benchmark"}
   ],
   "testPresets": [
     {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}},

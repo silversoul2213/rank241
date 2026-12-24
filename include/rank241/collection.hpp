@@ -32,9 +32,16 @@ template <class T>
 using Result = std::variant<T, Status>;
 
 enum class Metric { l2sq, cosine };
-enum class Plan { exact_filtered, exact_post, graph_post };
+enum class Plan { exact_filtered, exact_post, graph_post, expand, static_threshold, adaptive };
 [[nodiscard]] std::string_view name(Metric metric) noexcept;
 [[nodiscard]] std::string_view name(Plan plan) noexcept;
+[[nodiscard]] bool is_policy(Plan plan) noexcept;
+
+struct PlannerConfig {
+    std::size_t threshold = 256;
+    std::size_t max_limit = 1280;
+    std::size_t max_attempts = 6;
+};
 
 struct Settings {
     std::size_t dimensions;
@@ -61,6 +68,7 @@ struct Query {
     Plan plan = Plan::exact_filtered;
     std::size_t limit = 40;
     std::size_t ef_search = 80;
+    PlannerConfig planner;
 };
 
 struct Hit {
@@ -82,6 +90,35 @@ struct Counters {
     std::optional<std::uint64_t> edges_examined;
 };
 
+class ScoredSlots {
+public:
+    explicit ScoredSlots(std::size_t size) : seen_(size) {}
+    void mark(Slot slot) {
+        if (!seen_[slot]) {
+            seen_[slot] = true;
+            ++size_;
+        }
+    }
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+private:
+    std::vector<bool> seen_;
+    std::size_t size_ = 0;
+};
+
+struct AttemptWork {
+    Plan plan;
+    std::size_t limit;
+    std::size_t ef_search;
+    std::size_t shortlist_size;
+    std::size_t eligible_in_shortlist;
+    std::size_t returned;
+    std::optional<std::size_t> dead_dropped;
+    Counters counters;
+    std::string_view stop_reason;
+    std::vector<Hit> shortlist;
+    std::vector<Hit> hits;
+};
+
 struct SearchResult {
     std::vector<Hit> hits;
     std::vector<Hit> graph_shortlist;
@@ -91,6 +128,8 @@ struct SearchResult {
     Counters counters;
     std::size_t attempts = 0;
     std::optional<std::size_t> dead_dropped;
+    Plan plan_used = Plan::exact_filtered;
+    std::vector<AttemptWork> attempt_work;
     std::string_view reason = "requested";
     std::string_view stop_reason = "scan_complete";
 };
@@ -135,7 +174,7 @@ public:
     [[nodiscard]] Result<double> validate_vector(std::span<const float> vector) const;
     [[nodiscard]] Result<double> validate_query(const Query& query) const;
     [[nodiscard]] double distance(std::span<const float> query, double norm, Slot slot) const noexcept;
-    [[nodiscard]] Result<SearchResult> search(const Query& query) const;
+    [[nodiscard]] Result<SearchResult> search(const Query& query, ScoredSlots* scored = nullptr) const;
     [[nodiscard]] Result<std::vector<Hit>> global_rank(const Query& query) const;
 
 private:

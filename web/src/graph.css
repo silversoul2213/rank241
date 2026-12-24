@@ -15,6 +15,11 @@
 #graph-targets table { border-collapse: collapse; width: 100%; text-align: left; font-size: 12px; }
 #graph-targets th, #graph-targets td { border-bottom: 1px solid #e8e1d3; padding: 5px 3px; }
 #graph-panel > details { padding: 12px 0 0; }
+#planner-panel { margin-top: 10px; padding: 15px; }
+#planner-panel table { border-collapse: collapse; width: 100%; text-align: left; font-size: 13px; }
+#planner-panel th, #planner-panel td { border-bottom: 1px solid #e8e1d3; padding: 7px 4px; }
+#planner-total { font-weight: 660; font-size: 14px; }
+#planner-cost { color: var(--muted); font-size: 13px; margin-bottom: 0; }
 @media (max-width: 720px) {
   #graph-layout { grid-template-columns: 1fr; }
   .graph-head { display: block; }

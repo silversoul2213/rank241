@@ -11,7 +11,7 @@ SANITIZER ?= auto
 .PHONY: help doctor setup-core build test fixtures gate-0 gate-1 capture-exact
 .PHONY: setup-web web-bundle web-build demo gate-2
 .PHONY: sanitize-test gate-3 gate-4
-.PHONY: crash-demo gate-5
+.PHONY: crash-demo gate-5 gate-6
 
 help:
 	@printf '%s\n' \
@@ -29,7 +29,8 @@ help:
 	  'make gate-3     Verify graph invariants, sanitizers and the smoke recall curve' \
 	  'make gate-4     Verify missing-ID evidence, local audits, cases and graph playback' \
 	  'make gate-5     Exercise durable files, interrupted writes and checkpoint recovery' \
-	  'make crash-demo Run the two short synchronized recovery examples'
+	  'make crash-demo Run the two short synchronized recovery examples' \
+	  'make gate-6     Check planner fill, bounded retries and native work playback'
 
 doctor:
 	$(PYTHON) tools/doctor.py
@@ -69,6 +70,7 @@ web-bundle:
 web-build: build fixtures
 	$(CORE_PYTHON) tools/check_exact.py $(CLI) --replay-only
 	$(CORE_PYTHON) tools/debug_fixtures.py $(CLI)
+	$(CORE_PYTHON) tools/check_planner.py $(CLI)
 	$(MAKE) web-bundle
 
 demo: web-build
@@ -93,6 +95,11 @@ gate-4: gate-3
 
 gate-5: gate-4
 	$(CORE_PYTHON) tools/check_storage.py $(CLI)
+
+gate-6: gate-5
+	$(CORE_PYTHON) tools/check_planner.py $(CLI)
+	$(MAKE) web-bundle
+	npm --prefix web test -- tests/planner.spec.ts
 
 crash-demo: build
 	$(CORE_PYTHON) tools/check_storage.py $(CLI) --demo

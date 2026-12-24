@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -224,15 +225,13 @@ Query parse_query(const Json& payload) {
         result.k = static_cast<std::size_t>(as_unsigned(*k, max_k, "invalid_k", "k must be between 1 and 100"));
     }
     if (const auto plan = payload.find("plan"); plan != payload.end()) {
-        if (*plan == "exact_post") {
-            result.plan = Plan::exact_post;
-        } else if (*plan == "graph_post") {
-            result.plan = Plan::graph_post;
-        } else if (*plan != "exact_filtered") {
-            throw Failure("invalid_plan", "Expected exact_filtered, exact_post or graph_post");
-        }
+        const std::array choices{Plan::exact_filtered, Plan::exact_post, Plan::graph_post,
+                                 Plan::expand, Plan::static_threshold, Plan::adaptive};
+        const auto choice = std::ranges::find_if(choices, [&](Plan candidate) { return *plan == name(candidate); });
+        if (choice == choices.end()) throw Failure("invalid_plan", "Unknown search plan");
+        result.plan = *choice;
     }
-    result.limit = std::max(result.k, result.limit);
+    result.limit = is_policy(result.plan) ? 4 * result.k : std::max(result.k, result.limit);
     if (const auto limit = payload.find("limit"); limit != payload.end()) {
         result.limit = static_cast<std::size_t>(
             as_unsigned(*limit, max_limit, "invalid_limit", "limit must be between k and 65536"));
@@ -241,6 +240,17 @@ Query parse_query(const Json& payload) {
     if (const auto breadth = payload.find("ef_search"); breadth != payload.end()) {
         result.ef_search = static_cast<std::size_t>(
             as_unsigned(*breadth, max_limit, "invalid_ef_search", "ef_search must be between limit and 65536"));
+    }
+    if (const auto config = payload.find("planner"); config != payload.end()) {
+        if (!config->is_object()) throw Failure("invalid_planner", "planner must be an object");
+        for (const auto& [key, value] : config->items()) {
+            const auto count = static_cast<std::size_t>(
+                as_unsigned(value, std::numeric_limits<Slot>::max(), "invalid_planner", "Expected a planner integer"));
+            if (key == "threshold") result.planner.threshold = count;
+            else if (key == "max_limit") result.planner.max_limit = count;
+            else if (key == "max_attempts") result.planner.max_attempts = count;
+            else throw Failure("invalid_planner", "Unknown planner setting " + key);
+        }
     }
     return result;
 }
@@ -269,6 +279,10 @@ Json query_json(const Query& query) {
     if (query.plan == Plan::graph_post) {
         encoded["ef_search"] = query.ef_search;
     }
+    if (is_policy(query.plan)) {
+        encoded["planner"] = Json{{"threshold", query.planner.threshold}, {"max_limit", query.planner.max_limit},
+                                  {"max_attempts", query.planner.max_attempts}};
+    }
     return encoded;
 }
 
@@ -281,27 +295,41 @@ Json hits_json(std::span<const Hit> hits) {
 }
 
 Json result_json(const Collection& collection, const Query& query, const SearchResult& result) {
-    const bool post = query.plan != Plan::exact_filtered;
-    Json counters{
-        {"distance_evaluations", result.counters.distance_evaluations},
-        {"distinct_scored_slots", result.counters.distinct_scored_slots},
-        {"filter_checks", result.counters.filter_checks}, {"attempts", result.attempts},
-        {"expanded_nodes", result.counters.expanded_nodes ? Json(*result.counters.expanded_nodes) : Json(nullptr)},
-        {"edges_examined", result.counters.edges_examined ? Json(*result.counters.edges_examined) : Json(nullptr)},
+    const auto counters_json = [](const Counters& work, std::size_t attempts) {
+        return Json{
+            {"distance_evaluations", work.distance_evaluations}, {"distinct_scored_slots", work.distinct_scored_slots},
+            {"filter_checks", work.filter_checks}, {"attempts", attempts},
+            {"expanded_nodes", work.expanded_nodes ? Json(*work.expanded_nodes) : Json(nullptr)},
+            {"edges_examined", work.edges_examined ? Json(*work.edges_examined) : Json(nullptr)},
+        };
     };
+    const bool post = result.plan_used == Plan::exact_post || result.plan_used == Plan::graph_post;
+    const auto counters = counters_json(result.counters, result.attempts);
     auto attempts = Json::array();
-    if (result.attempts) {
+    for (const auto& attempt : result.attempt_work) {
         attempts.push_back(Json{
-            {"plan", name(query.plan)}, {"counters", counters}, {"stop_reason", result.stop_reason},
+            {"plan", name(attempt.plan)}, {"counters", counters_json(attempt.counters, 1)},
+            {"stop_reason", attempt.stop_reason}, {"returned", attempt.returned},
+            {"limit", attempt.limit ? Json(attempt.limit) : Json(nullptr)},
+            {"ef_search", attempt.ef_search ? Json(attempt.ef_search) : Json(nullptr)},
+            {"shortlist_size", attempt.limit ? Json(attempt.shortlist_size) : Json(nullptr)},
+            {"eligible_in_shortlist", attempt.limit ? Json(attempt.eligible_in_shortlist) : Json(nullptr)},
+            {"dead_dropped", attempt.dead_dropped ? Json(*attempt.dead_dropped) : Json(nullptr)},
+        });
+    }
+    if (result.attempts && result.attempt_work.empty()) {
+        attempts.push_back(Json{
+            {"plan", name(result.plan_used)}, {"counters", counters}, {"stop_reason", result.stop_reason},
             {"limit", post ? Json(query.limit) : Json(nullptr)},
             {"ef_search", query.plan == Plan::graph_post ? Json(query.ef_search) : Json(nullptr)},
             {"returned", result.hits.size()}, {"shortlist_size", post ? Json(result.shortlist_size) : Json(nullptr)},
             {"eligible_in_shortlist", post ? Json(result.eligible_in_shortlist) : Json(nullptr)},
+            {"dead_dropped", result.dead_dropped ? Json(*result.dead_dropped) : Json(nullptr)},
         });
     }
     return Json{
         {"version", 1}, {"mode", "memory"}, {"generation", 0}, {"sequence", collection.sequence()},
-        {"plan_requested", name(query.plan)}, {"plan_used", name(query.plan)}, {"reason", result.reason},
+        {"plan_requested", name(query.plan)}, {"plan_used", name(result.plan_used)}, {"reason", result.reason},
         {"eligible_count", result.eligible_count}, {"k", query.k}, {"returned", result.hits.size()},
         {"hits", hits_json(result.hits)}, {"counters", counters}, {"stop_reason", result.stop_reason},
         {"shortlist_size", post ? Json(result.shortlist_size) : Json(nullptr)},
@@ -341,8 +369,9 @@ Json explain_result(const Collection& collection, const Query& query, const Sear
     std::ostringstream summary;
     summary << answer.eligible_count << " of " << collection.size() << " eligible. "
             << answer.hits.size() << " of " << truth.hits.size() << " requested eligible neighbors returned.";
-    if (query.plan != Plan::exact_filtered && !targets.empty()) {
-        summary << " Exact global cutoff " << query.limit << ". First eligible ID "
+    if ((answer.plan_used == Plan::exact_post || answer.plan_used == Plan::graph_post) && !targets.empty()) {
+        const auto limit = answer.attempt_work.empty() ? query.limit : answer.attempt_work.back().limit;
+        summary << " Exact global cutoff " << limit << ". First eligible ID "
                 << targets.front().at("id") << " is at rank " << targets.front().at("global_rank")
                 << ". Full result needs cutoff " << targets.back().at("global_rank") << '.';
     }
@@ -352,7 +381,7 @@ Json explain_result(const Collection& collection, const Query& query, const Sear
         {"v", 1}, {"metric", name(collection.settings().metric)}, {"query", query_json(query)},
         {"live_count", collection.size()}, {"global_order", global_ids}, {"eligible_ids", eligible_ids},
         {"targets", targets}, {"exact_depth", targets.empty() ? Json(nullptr) : targets.back().at("global_rank")},
-        {"graph_shortlist", query.plan == Plan::graph_post ? hits_json(answer.graph_shortlist) : Json(nullptr)},
+        {"graph_shortlist", answer.plan_used == Plan::graph_post ? hits_json(answer.graph_shortlist) : Json(nullptr)},
         {"observed", result_json(collection, query, answer)}, {"filtered", result_json(collection, ground_query, truth)},
         {"recall", targets.empty() ? Json(nullptr) : Json(static_cast<double>(recovered) / denominator)},
         {"fill", targets.empty() ? Json(nullptr) : Json(static_cast<double>(answer.hits.size()) / denominator)},

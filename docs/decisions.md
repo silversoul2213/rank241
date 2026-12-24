@@ -27,3 +27,7 @@ The debugger compares the exact eligible list, the exact global prefix, the grap
 ## 05 · Publish the snapshot before rotating the log
 
 A checkpoint installs its checksummed snapshot before replacing the WAL. The new log header names the snapshot sequence it requires. If a process dies between the two publications, the old log is still available and recovery verifies its frames while suppressing mutations the snapshot already covers. [Storage format](format.md)
+
+## 06 · Count every retry
+
+Static and adaptive share the same threshold and capped doubling schedule. Adaptive considers the first graph yield once. Both policies can fall back to exact posting search. The counters sum all work and count distinct scored slots as a union. [Planner evidence](evidence/06.md)

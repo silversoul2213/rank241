@@ -11,7 +11,7 @@ namespace {
 
 constexpr std::size_t event_cap = 50'000;
 constexpr std::size_t event_bytes = 5 * 1024 * 1024;
-constexpr std::size_t manifest_bytes = 4 * 1024 * 1024;
+constexpr std::size_t manifest_bytes = 12 * 1024 * 1024;
 
 std::string digest_text(std::string_view text) {
     Fingerprint digest;
@@ -37,6 +37,7 @@ std::string_view event_name(GraphEvent event) {
     case GraphEvent::shortlist: return "shortlist";
     case GraphEvent::filter: return "filter";
     case GraphEvent::emit: return "emit";
+    case GraphEvent::switch_plan: return "switch";
     case GraphEvent::stop: return "stop";
     }
     throw std::logic_error("Unknown trace event");
@@ -55,7 +56,7 @@ struct TraceLog {
     std::size_t cap;
     std::string lines;
     Json events = Json::array();
-    std::unordered_map<Slot, TargetTrace> histories;
+    std::map<std::pair<std::size_t, Slot>, TargetTrace> histories;
     bool truncated = false;
 
     void observe(const GraphStep& step) {
@@ -63,7 +64,7 @@ struct TraceLog {
             truncated = true;
             return;
         }
-        Json encoded{{"v", 1}, {"attempt", 1}, {"seq", events.size() + 1},
+        Json encoded{{"v", 1}, {"attempt", step.attempt}, {"seq", events.size() + 1},
                      {"event", event_name(step.kind)}, {"layer", step.layer}};
         const auto slot = step.hit ? std::optional(step.hit->slot)
                                    : step.kind == GraphEvent::start ? step.parent : std::nullopt;
@@ -86,7 +87,7 @@ struct TraceLog {
             return;
         }
         if (slot) {
-            auto& target = histories[*slot];
+            auto& target = histories[{step.attempt, *slot}];
             if (step.kind == GraphEvent::score) {
                 if (step.layer == 0) target.scored = true;
                 else target.upper = true;
@@ -99,14 +100,14 @@ struct TraceLog {
         events.push_back(std::move(encoded));
     }
 
-    TargetTrace history(Slot slot) const {
-        const auto entry = histories.find(slot);
+    TargetTrace history(Slot slot, std::size_t attempt) const {
+        const auto entry = histories.find({attempt, slot});
         return entry == histories.end() ? TargetTrace{} : entry->second;
     }
 };
 
 Json annotations(const Collection& collection, Json targets, const TraceLog& trace,
-                 const std::vector<TargetOutcome>& outcomes, Plan plan) {
+                 const std::vector<TargetOutcome>& outcomes, Plan plan, std::size_t attempt) {
     for (std::size_t i = 0; i < targets.size(); ++i) {
         const auto& outcome = outcomes[i];
         auto& target = targets[i];
@@ -121,7 +122,7 @@ Json annotations(const Collection& collection, Json targets, const TraceLog& tra
             target["trace_state"] = "unknown";
             continue;
         }
-        const auto history = trace.history(collection.find(outcome.id).value());
+        const auto history = trace.history(collection.find(outcome.id).value(), attempt);
         target["scored_upper"] = history.upper;
         if (outcome.in_shortlist.value()) target["trace_state"] = "in_shortlist";
         else if (history.evicted) target["trace_state"] = "evicted";
@@ -164,16 +165,30 @@ Json make_manifest(Session& session, const Query& query, const SearchResult& ans
     const auto truth = target_ids(explanation.at("targets"));
     const auto returned = hit_ids(answer.hits);
     const auto global = explanation.at("global_order").get<std::vector<Id>>();
-    const bool graph = query.plan == Plan::graph_post;
-    const bool post = query.plan != Plan::exact_filtered;
-    const auto prefix = std::span(global).first(post ? std::min(global.size(), query.limit) : 0);
+    const bool graph = needs_graph(session.collection, query);
+    const bool post = answer.plan_used == Plan::exact_post || answer.plan_used == Plan::graph_post;
+    const auto limit = answer.attempt_work.empty() ? query.limit : answer.attempt_work.back().limit;
+    const auto prefix = std::span(global).first(post ? std::min(global.size(), limit) : 0);
     const auto candidates = hit_ids(answer.graph_shortlist);
-    const auto shortlist = graph ? std::optional(std::span<const Id>(candidates))
+    const auto shortlist = answer.plan_used == Plan::graph_post ? std::optional(std::span<const Id>(candidates))
         : post ? std::optional(prefix) : std::nullopt;
     const auto outcomes = unwrap(compare_lists(truth, prefix, shortlist, returned));
     const auto mode = args.optional("assert").value_or("replay");
     if (mode != "quality" && mode != "replay") {
         throw Failure("invalid_assertion", "Choose replay or quality assertions");
+    }
+    Json attempt_evidence = Json::array();
+    for (std::size_t i = 0; i < answer.attempt_work.size(); ++i) {
+        const auto& attempt = answer.attempt_work[i];
+        const auto a = hit_ids(attempt.shortlist);
+        const auto r = hit_ids(attempt.hits);
+        const auto p = std::span(global).first(std::min(global.size(), attempt.limit));
+        const auto history = attempt.plan == Plan::graph_post ? std::optional(std::span<const Id>(a)) : std::nullopt;
+        const auto compared = unwrap(compare_lists(truth, p, history, r));
+        attempt_evidence.push_back(Json{{"attempt", i + 1}, {"plan", name(attempt.plan)},
+            {"prefix_ids", history ? Json(std::vector<Id>(p.begin(), p.end())) : Json(nullptr)},
+            {"shortlist_ids", history ? Json(a) : Json(nullptr)}, {"observed_ids", r},
+            {"targets", annotations(session.collection, explanation.at("targets"), trace, compared, attempt.plan, i + 1)}});
     }
     const auto encoded_query = query_json(query);
     Json result{
@@ -188,7 +203,9 @@ Json make_manifest(Session& session, const Query& query, const SearchResult& ans
         {"prefix_ids", post ? Json(std::vector<Id>(prefix.begin(), prefix.end())) : Json(nullptr)},
         {"shortlist_ids", shortlist ? Json(std::vector<Id>(shortlist->begin(), shortlist->end())) : Json(nullptr)},
         {"observed_ids", returned},
-        {"targets", annotations(session.collection, explanation.at("targets"), trace, outcomes, query.plan)},
+        {"targets", annotations(session.collection, explanation.at("targets"), trace, outcomes, answer.plan_used,
+                                std::max(std::size_t{1}, answer.attempts))},
+        {"attempt_evidence", attempt_evidence},
         {"exact_depth", explanation.at("exact_depth")}, {"recall", explanation.at("recall")},
         {"fill", explanation.at("fill")}, {"result", explanation.at("observed")},
         {"trace", {{"events", trace.events.size()}, {"bytes", trace.lines.size()},
@@ -234,7 +251,7 @@ Json replay_command(const Session& session, const Query& query, bool private_pat
         return "printf '%s\\n' " + shell_argument(operation.dump()) +
                " | build/release/rank241 batch --db " + shell_argument(session.storage->path().string()) + " --input -";
     }
-    const auto config = query.plan == Plan::graph_post
+    const auto config = needs_graph(session.collection, query)
         ? " --m " + std::to_string(session.config.m) +
           " --ef-construction " + std::to_string(session.config.ef_construction) +
           " --seed " + std::to_string(session.config.seed) +
@@ -295,7 +312,7 @@ Json check_command(Session& session, const std::filesystem::path& directory) {
     const auto query = parse_query(manifest.at("query"));
     const auto& assertions = manifest.at("assertions");
     const bool replay = assertions.at("mode") == "replay";
-    const bool graph = query.plan == Plan::graph_post;
+    const bool graph = needs_graph(session.collection, query);
     const auto fingerprint = graph ? Json(session.graph().fingerprint(session.collection)) : Json(nullptr);
     const bool graph_changed = fingerprint != manifest.at("graph_fingerprint");
     if ((graph && graph_config_json(session.config) != manifest.at("graph_config")) || (replay && graph_changed)) {
@@ -325,7 +342,8 @@ Json check_command(Session& session, const std::filesystem::path& directory) {
     }
     const auto observed = hit_ids(answer.hits);
     if (replay && (observed != manifest.at("observed_ids").get<std::vector<Id>>() ||
-        (graph && hit_ids(answer.graph_shortlist) != manifest.at("shortlist_ids").get<std::vector<Id>>()))) {
+        (graph && manifest.at("shortlist_ids").is_array() &&
+         hit_ids(answer.graph_shortlist) != manifest.at("shortlist_ids").get<std::vector<Id>>()))) {
         throw Failure("replay_changed", "Observed IDs or graph shortlist changed", 4);
     }
     if (!replay && !exact.empty() && (explanation.at("recall") < assertions.at("minimum_recall") ||

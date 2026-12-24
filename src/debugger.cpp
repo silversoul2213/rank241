@@ -8,7 +8,7 @@
 namespace rank241 {
 
 Result<SearchResult> graph_post(const Collection& collection, Hnsw& graph, const Query& query,
-                               const GraphObserver* observer) {
+                               const GraphObserver* observer, ScoredSlots* scored) {
     if (query.plan != Plan::graph_post) {
         return Status{"invalid_plan", "graph_post requires a graph_post query"};
     }
@@ -17,6 +17,7 @@ Result<SearchResult> graph_post(const Collection& collection, Hnsw& graph, const
         return *error;
     }
     SearchResult result;
+    result.plan_used = Plan::graph_post;
     result.eligible_count = collection.eligible_count(query.tag);
     const auto target = std::min(query.k, result.eligible_count);
     result.counters.expanded_nodes = 0;
@@ -28,7 +29,7 @@ Result<SearchResult> graph_post(const Collection& collection, Hnsw& graph, const
         return result;
     }
 
-    auto found = graph.search(collection, query.vector, query.limit, query.ef_search, observer);
+    auto found = graph.search(collection, query.vector, query.limit, query.ef_search, observer, scored);
     if (const auto* error = std::get_if<Status>(&found)) {
         return *error;
     }

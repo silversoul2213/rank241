@@ -24,7 +24,7 @@ struct GraphWork {
     std::uint64_t edges_examined = 0;
 };
 
-enum class GraphEvent { start, descend, expand, score, admit, reject, evict, shortlist, filter, emit, stop };
+enum class GraphEvent { start, descend, expand, score, admit, reject, evict, shortlist, filter, emit, switch_plan, stop };
 
 struct GraphStep {
     GraphEvent kind;
@@ -32,6 +32,7 @@ struct GraphStep {
     std::optional<Hit> hit;
     std::optional<Slot> parent;
     std::string_view reason;
+    std::size_t attempt = 1;
 };
 
 using GraphObserver = std::function<void(const GraphStep&)>;
@@ -73,7 +74,7 @@ public:
 
     [[nodiscard]] Result<GraphCandidates> search(const Collection& collection,
         std::span<const float> vector, std::size_t limit, std::size_t breadth,
-        const GraphObserver* observer = nullptr);
+        const GraphObserver* observer = nullptr, ScoredSlots* scored = nullptr);
 
 private:
     struct Node {

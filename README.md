@@ -74,3 +74,5 @@ build/release/rank241 checkpoint --db out/example
 ```
 
 Persistent commands hold an exclusive directory lock. The load syncs each mutation. Use `batch --db out/example --input fixtures/ops.jsonl` to share one reopen across several operations. Use `make crash-demo` to compare interruption during an append with interruption after sync. [Storage format](docs/format.md)
+
+Query requests can select `expand`, `static` or `adaptive`. The optional `planner` object accepts `threshold`, `max_limit` and `max_attempts`. Defaults are 256, 1,280 and six graph calls. The starting cutoff defaults to four times k. The replay's **Compare planner work** control shows every measured native attempt and exact fallback. [Planner evidence](docs/evidence/06.md)

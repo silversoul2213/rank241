@@ -26,10 +26,19 @@
       "properties": {
         "vector": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"type": "number"}},
         "k": {"type": "integer", "minimum": 1, "maximum": 100},
-        "plan": {"enum": ["exact_filtered", "exact_post", "graph_post"]},
+        "plan": {"enum": ["exact_filtered", "exact_post", "graph_post", "expand", "static", "adaptive"]},
         "tag": {"type": "string", "minLength": 1, "maxLength": 64},
         "limit": {"type": "integer", "minimum": 1, "maximum": 65536},
-        "ef_search": {"type": "integer", "minimum": 1, "maximum": 65536}
+        "ef_search": {"type": "integer", "minimum": 1, "maximum": 65536},
+        "planner": {
+          "type": "object",
+          "required": ["threshold", "max_limit", "max_attempts"],
+          "properties": {
+            "threshold": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+            "max_limit": {"type": "integer", "minimum": 1, "maximum": 65536},
+            "max_attempts": {"type": "integer", "minimum": 1, "maximum": 6}
+          }
+        }
       }
     },
     "graph_config": {"type": ["object", "null"]},
@@ -70,6 +79,7 @@
         "stop_reason": {"type": "string"}
       }
     },
+    "attempt_evidence": {"type": "array", "maxItems": 7},
     "recall": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
     "fill": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
     "trace": {

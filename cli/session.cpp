@@ -113,9 +113,12 @@ Hnsw& Session::graph() {
 }
 
 SearchResult Session::search(const Query& query, const GraphObserver* observer) {
-    return query.plan == Plan::graph_post
-        ? unwrap(graph_post(collection, graph(), query, observer))
-        : unwrap(collection.search(query));
+    Hnsw* active = nullptr;
+    if (needs_graph(collection, query)) {
+        if (!index) (void)unwrap(collection.validate_query(query));
+        active = &graph();
+    }
+    return unwrap(execute_query(collection, active, query, observer));
 }
 
 Mutation Session::upsert(Record record) {

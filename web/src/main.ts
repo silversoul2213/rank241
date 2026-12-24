@@ -10,6 +10,28 @@ function element<T extends HTMLElement>(id: string): T {
 
 const format = new Intl.NumberFormat('en');
 
+function revealPanel(entry: string, button: string, container: string, load: (panel: HTMLElement) => Promise<void>): void {
+  element(entry).hidden = false;
+  const control = element<HTMLButtonElement>(button);
+  const panel = element(container);
+  let loaded = false;
+  control.addEventListener('click', async () => {
+    panel.hidden = !panel.hidden;
+    control.setAttribute('aria-expanded', String(!panel.hidden));
+    if (panel.hidden || loaded) return;
+    control.disabled = true;
+    panel.textContent = 'Loading native output…';
+    try {
+      await load(panel);
+      loaded = true;
+    } catch (error) {
+      panel.textContent = error instanceof Error ? error.message : 'Could not load the replay.';
+    } finally {
+      control.disabled = false;
+    }
+  });
+}
+
 function openReplay(grid: GridReplay): void {
   const canvas = element<HTMLCanvasElement>('map-canvas');
   const range = element<HTMLInputElement>('cutoff');
@@ -159,26 +181,13 @@ function openReplay(grid: GridReplay): void {
     results.focus();
     results.scrollIntoView({ block: 'nearest' });
   });
-  const entry = element('graph-entry');
-  const openGraph = element<HTMLButtonElement>('open-graph');
-  const graphPanel = element('graph-panel');
-  entry.hidden = false;
-  let graphLoaded = false;
-  openGraph.addEventListener('click', async () => {
-    graphPanel.hidden = !graphPanel.hidden;
-    openGraph.setAttribute('aria-expanded', String(!graphPanel.hidden));
-    if (graphPanel.hidden || graphLoaded) return;
-    openGraph.disabled = true;
-    graphPanel.textContent = 'Loading native events…';
-    try {
-      const { mountGraph } = await import('./graph-replay');
-      await mountGraph(graphPanel, grid);
-      graphLoaded = true;
-    } catch (error) {
-      graphPanel.textContent = error instanceof Error ? error.message : 'Could not load graph events.';
-    } finally {
-      openGraph.disabled = false;
-    }
+  revealPanel('graph-entry', 'open-graph', 'graph-panel', async panel => {
+    const { mountGraph } = await import('./graph-replay');
+    await mountGraph(panel, grid);
+  });
+  revealPanel('planner-entry', 'open-planner', 'planner-panel', async panel => {
+    const { mountPlanner } = await import('./planner-replay');
+    await mountPlanner(panel);
   });
   new ResizeObserver(() => drawPlot(canvas, grid, state, visibleHits(grid, state))).observe(canvas);
   render();

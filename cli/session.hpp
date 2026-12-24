@@ -1,7 +1,7 @@
 #pragma once
 
 #include "protocol.hpp"
-#include "rank241/debugger.hpp"
+#include "rank241/planner.hpp"
 #include "rank241/storage.hpp"
 
 namespace rank241::cli {

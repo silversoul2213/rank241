@@ -5,7 +5,7 @@
 namespace rank241 {
 
 [[nodiscard]] Result<SearchResult> graph_post(const Collection& collection, Hnsw& graph,
-    const Query& query, const GraphObserver* observer = nullptr);
+    const Query& query, const GraphObserver* observer = nullptr, ScoredSlots* scored = nullptr);
 
 struct TargetOutcome {
     Id id;

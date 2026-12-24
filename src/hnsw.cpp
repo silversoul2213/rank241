@@ -26,8 +26,10 @@ struct Hnsw::Scorer {
     double norm;
     detail::Visits& marks;
     GraphWork work;
+    ScoredSlots* combined = nullptr;
 
     Hit operator()(Slot slot) {
+        if (combined) combined->mark(slot);
         ++work.distance_evaluations;
         work.distinct_scored_slots += static_cast<std::uint64_t>(marks.mark(slot));
         return Hit{collection.row(slot).id, collection.distance(vector, norm, slot), slot};
@@ -176,7 +178,8 @@ void Hnsw::append(const Collection& collection, Slot slot) {
 }
 
 Result<GraphCandidates> Hnsw::search(const Collection& collection, std::span<const float> vector,
-                                    std::size_t limit, std::size_t breadth, const GraphObserver* observer) {
+                                    std::size_t limit, std::size_t breadth, const GraphObserver* observer,
+                                    ScoredSlots* scored) {
     if (limit == 0 || limit > max_limit) {
         return Status{"invalid_limit", "graph limit must be between 1 and 65536"};
     }
@@ -196,7 +199,7 @@ Result<GraphCandidates> Hnsw::search(const Collection& collection, std::span<con
         return answer;
     }
     scored_slots_.reset(nodes_.size());
-    Scorer score{collection, vector, std::get<double>(norm), scored_slots_, {}};
+    Scorer score{collection, vector, std::get<double>(norm), scored_slots_, {}, scored};
     detail::notify(observer, GraphEvent::start, static_cast<unsigned>(level(*entry_)), {}, *entry_);
     const std::array seeds{descend(*entry_, 0, score, observer)};
     const auto beam = detail::search_layer(seeds, std::min(breadth, nodes_.size()), nodes_.size(), 0,

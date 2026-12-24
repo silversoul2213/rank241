@@ -100,6 +100,11 @@
         <button class="button secondary" id="open-graph" type="button" aria-expanded="false" aria-controls="graph-panel">How the graph searched</button>
         <section class="panel" id="graph-panel" aria-label="Recorded graph search" hidden></section>
       </section>
+      <section class="graph-entry" id="planner-entry" aria-labelledby="planner-label" hidden>
+        <h2 id="planner-label" class="sr-only">Plan comparison</h2>
+        <button class="button secondary" id="open-planner" type="button" aria-expanded="false" aria-controls="planner-panel">Compare planner work</button>
+        <section class="panel" id="planner-panel" aria-label="Recorded plan comparison" hidden></section>
+      </section>
       <p class="sr-only" id="announcement" aria-live="polite"></p>
     </main>
     <template id="graph-template">
@@ -130,6 +135,22 @@
         </div>
       </div>
       <details><summary>Run this search locally</summary><pre id="graph-command"></pre></details>
+    </template>
+    <template id="planner-template">
+      <header class="graph-head">
+        <div><h2>Plan comparison</h2><p id="planner-config"></p></div>
+        <label>Plan <select id="planner-select">
+          <option value="adaptive">Adaptive</option><option value="static">Static threshold</option>
+          <option value="expand">Expand</option><option value="exact_filtered">Filter first</option>
+        </select></label>
+      </header>
+      <p id="planner-total" aria-live="polite"></p>
+      <table aria-label="Search work by attempt">
+        <thead><tr><th scope="col">Attempt</th><th scope="col">Plan</th><th scope="col">L</th>
+          <th scope="col">Distances</th><th scope="col">Returned</th></tr></thead>
+        <tbody id="planner-attempts"></tbody>
+      </table>
+      <p id="planner-cost"></p>
     </template>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -38,8 +38,15 @@ std::string_view name(Plan plan) noexcept {
     case Plan::exact_filtered: return "exact_filtered";
     case Plan::exact_post: return "exact_post";
     case Plan::graph_post: return "graph_post";
+    case Plan::expand: return "expand";
+    case Plan::static_threshold: return "static";
+    case Plan::adaptive: return "adaptive";
     }
     return "unknown";
+}
+
+bool is_policy(Plan plan) noexcept {
+    return plan == Plan::expand || plan == Plan::static_threshold || plan == Plan::adaptive;
 }
 
 bool Better::operator()(const Hit& lhs, const Hit& rhs) const noexcept {
@@ -291,7 +298,8 @@ Result<double> Collection::validate_query(const Query& query) const {
     if (query.k == 0 || query.k > max_k) {
         return Status{"invalid_k", "k must be between 1 and 100"};
     }
-    if (query.plan != Plan::exact_filtered && query.plan != Plan::exact_post && query.plan != Plan::graph_post) {
+    if (query.plan != Plan::exact_filtered && query.plan != Plan::exact_post &&
+        query.plan != Plan::graph_post && !is_policy(query.plan)) {
         return Status{"invalid_plan", "unsupported plan"};
     }
     if (query.plan != Plan::exact_filtered && (query.limit < query.k || query.limit > max_limit)) {
@@ -299,6 +307,11 @@ Result<double> Collection::validate_query(const Query& query) const {
     }
     if (query.plan == Plan::graph_post && (query.ef_search < query.limit || query.ef_search > max_limit)) {
         return Status{"invalid_ef_search", "ef_search must be between limit and 65536"};
+    }
+    if (is_policy(query.plan) &&
+        (query.planner.max_limit < query.k || query.planner.max_limit > max_limit ||
+         query.planner.max_attempts == 0 || query.planner.max_attempts > 6)) {
+        return Status{"invalid_planner", "Planner caps require max_limit between k and 65536 and 1 to 6 graph calls"};
     }
     if (query.tag && !valid_tag(*query.tag)) {
         return invalid_tag;
@@ -322,9 +335,9 @@ double Collection::distance(std::span<const float> query, double norm, Slot slot
     return 1.0 - std::clamp(total / (norm * row(slot).norm), -1.0, 1.0);
 }
 
-Result<SearchResult> Collection::search(const Query& query) const {
-    if (query.plan == Plan::graph_post) {
-        return Status{"graph_required", "Use the graph index for graph_post"};
+Result<SearchResult> Collection::search(const Query& query, ScoredSlots* scored) const {
+    if (query.plan != Plan::exact_filtered && query.plan != Plan::exact_post) {
+        return Status{"graph_required", "Use the query planner for a graph plan"};
     }
     const auto prepared = validate_query(query);
     if (const auto* error = std::get_if<Status>(&prepared)) {
@@ -332,6 +345,7 @@ Result<SearchResult> Collection::search(const Query& query) const {
     }
     const auto norm = std::get<double>(prepared);
     SearchResult result;
+    result.plan_used = query.plan;
     result.eligible_count = eligible_count(query.tag);
     const auto target = std::min(query.k, result.eligible_count);
     if (target == 0) {
@@ -346,6 +360,7 @@ Result<SearchResult> Collection::search(const Query& query) const {
     std::priority_queue<Hit, std::vector<Hit>, Better> best(Better{}, std::move(storage));
     const auto consider = [&](Slot slot) {
         const Hit hit{row(slot).id, distance(query.vector, norm, slot), slot};
+        if (scored) scored->mark(slot);
         ++result.counters.distance_evaluations;
         if (best.size() < capacity) {
             best.push(hit);

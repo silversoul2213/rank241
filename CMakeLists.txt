@@ -22,7 +22,7 @@ elseif(RANK241_SANITIZE)
 endif()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(rank241_engine STATIC src/collection.cpp src/debugger.cpp src/hnsw.cpp src/storage.cpp src/version.cpp)
+add_library(rank241_engine STATIC src/collection.cpp src/debugger.cpp src/hnsw.cpp src/planner.cpp src/storage.cpp src/version.cpp)
 target_include_directories(rank241_engine PUBLIC include)
 target_compile_definitions(rank241_engine PRIVATE RANK241_VERSION="${PROJECT_VERSION}")
 target_link_libraries(rank241_engine PUBLIC rank241_options)

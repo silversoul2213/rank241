@@ -44,6 +44,11 @@
       </figure>
       <h2>Exact postings had the lower tail latency</h2>
       <p>On an Apple M1, exact postings had the lowest median-pass p95 on both primary held-out slices for all three seeds. At seed 241 the scale slice recorded 1.969 ms for exact compared with 3.913 ms for static and 3.842 ms for adaptive. BANKING77 broad tags recorded 0.430, 0.634 and 0.641 ms, respectively. Exact recall was 1.000 in both. The frozen policies did the same recorded work and fell short of the 10% adaptive improvement criterion.</p>
+      <section id="routing-audit" aria-labelledby="routing-title">
+        <h3 id="routing-title">4,979 decisions. Zero route changes.</h3>
+        <p>The yield rule ran on 4,979 of 9,930 query-and-seed pairs. The other 4,951 filled on the first graph attempt. The first shortlist held at most ten records, so the estimate topped out at 120, below the smallest posting (879) and the cap (1,280).</p>
+        <p>Exact postings had lower p95 on both slices. The BANKING77 retry policies had lower p50. These are one-thread, in-memory search measurements. <a href="evidence/planner-routing.json">Branch counts by workload and seed</a>.</p>
+      </section>
       <figure>
         <img src="evidence/quality-latency.svg" loading="lazy" alt="Measured recall and latency for the primary policy slices and the unfiltered native and hnswlib controls.">
         <figcaption><a href="evidence/reference-measurements.csv">Per-pass values and denominators</a> · <a href="evidence/reference.json">Reference run IDs</a> · <a href="evidence/depth-cdf.svg">Exact depth chart</a> · <a href="evidence/miss-breakdown.svg">Per-ID breakdown</a></figcaption>

@@ -1,6 +1,7 @@
 import './style.css';
 import { drawPlot } from './plot';
 import { defaultState, fragment, loadGrid, maximumCutoff, readState, visibleHits, type GridReplay, type State } from './replay';
+import type { GraphCase } from './graph-replay';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -10,32 +11,19 @@ function element<T extends HTMLElement>(id: string): T {
 
 const format = new Intl.NumberFormat('en');
 
-function revealPanel(entry: string, button: string, container: string, load: (panel: HTMLElement) => Promise<void>,
-    openOnLoad = false): void {
-  element(entry).hidden = false;
-  const control = element<HTMLButtonElement>(button);
-  const panel = element(container);
-  let loaded = false;
-  control.addEventListener('click', async () => {
-    panel.hidden = !panel.hidden;
-    control.setAttribute('aria-expanded', String(!panel.hidden));
-    if (panel.hidden || loaded) return;
-    control.disabled = true;
-    panel.textContent = 'Loading native output…';
-    try {
-      await load(panel);
-      loaded = true;
-    } catch (error) {
-      panel.textContent = error instanceof Error ? error.message : 'Could not load the replay.';
-    } finally {
-      control.disabled = false;
-      if (openOnLoad && document.activeElement === document.body) control.focus({ preventScroll: true });
-    }
-  });
-  if (openOnLoad) {
-    control.click();
-    control.scrollIntoView({ block: 'start' });
-  }
+type View = GraphCase | 'planner' | 'tickets';
+
+function readView(): View | null {
+  const key = new URLSearchParams(location.search).get('view');
+  return key === 'graph-grid' || key === 'graph-miss' || key === 'planner' || key === 'tickets' ? key : null;
+}
+
+function caseURL(state: State, view: View | null): URL {
+  const url = new URL(location.href);
+  url.search = '';
+  if (view) url.searchParams.set('view', view);
+  url.hash = fragment(state);
+  return url;
 }
 
 function openReplay(grid: GridReplay): void {
@@ -50,9 +38,11 @@ function openReplay(grid: GridReplay): void {
   const slots = element('slots');
   const ruler = element('rank-ruler');
   const maximum = maximumCutoff(grid);
-  const view = new URLSearchParams(location.search).get('view');
   let state = readState(grid);
+  let view: View | null = null;
   let jumpTimer: number | undefined;
+  const followup = element('followup');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   range.min = String(grid.k);
   range.max = String(maximum);
@@ -61,6 +51,7 @@ function openReplay(grid: GridReplay): void {
   element('workspace').hidden = false;
   element('details').hidden = false;
   element('loading').hidden = true;
+  followup.hidden = false;
 
   function render(): void {
     const filter = grid.filters[state.tag];
@@ -81,11 +72,14 @@ function openReplay(grid: GridReplay): void {
     element('filter-b').setAttribute('aria-pressed', String(state.tag === 'B'));
     repair.setAttribute('aria-pressed', String(filterFirst));
     element('cutoff-value').textContent = format.format(state.cutoff);
+    element('cutoff-label').textContent = filterFirst ? 'Previous cutoff' : 'Shortlist cutoff';
+    element('cutoff-unit').textContent = filterFirst ? 'bypassed' : 'retained';
+    element('candidate-legend').textContent = filterFirst ? 'Scored' : 'Shortlisted';
     element('eligibility').textContent = eligibleCount + ' / ' + total + ' eligible · ' +
       (filter.eligible_ids.length / grid.ranking.length * 100).toLocaleString('en') + '% of grid';
     element('range-explanation').textContent = filterFirst
-      ? 'Filter-first scores the posting list directly.'
-      : 'Number retained before applying the filter.';
+      ? 'The existing tag list supplies the records to score.'
+      : `The exact scan scores all ${total} points. It keeps the closest ${format.format(state.cutoff)} before filtering.`;
 
     const marks = new Set([grid.k, ...[filter.targets[0].global_rank, lastTarget.global_rank]
       .filter(rank => rank > grid.k && rank < maximum), maximum]);
@@ -107,9 +101,9 @@ function openReplay(grid: GridReplay): void {
     }));
     const explanation = element('explanation');
     if (filterFirst) {
-      explanation.textContent = 'All ' + filter.targets.length + ' exact neighbors found in the ' + eligibleCount + ' eligible points.';
+      explanation.textContent = `Filter-first scored ${format.format(distances)} eligible points and found the exact ${filter.targets.length}.`;
     } else if (hits.length === 0) {
-      explanation.textContent = 'No eligible point is in the retained prefix.';
+      explanation.textContent = 'No eligible point made the shortlist.';
     } else if (hits.length === filter.targets.length) {
       explanation.textContent = 'ID ' + lastTarget.id + ' fills the last slot at global rank ' + lastTarget.global_rank + '.';
     } else if (hits.length === 1) {
@@ -131,23 +125,84 @@ function openReplay(grid: GridReplay): void {
       explanation.textContent;
     const request = { op: 'query', vector: grid.query, tag: state.tag, k: grid.k, plan: state.plan,
       ...(filterFirst ? {} : { limit: state.cutoff }) };
-    element('reproduce').textContent = "{ cat fixtures/grid.jsonl; printf '%s\\n' '" +
-      JSON.stringify(request) + "'; } |\n  build/release/rank241 batch --dim 2 --input - | tail -n 1";
+    element('reproduce').textContent = "printf '%s\\n' '" + JSON.stringify(request) +
+      "' |\n  build/release/rank241 batch --fixture grid --input -";
     drawPlot(canvas, grid, state, hits);
   }
 
   function setState(next: State, save = true): void {
     window.clearTimeout(jumpTimer);
     state = next;
-    if (save && location.hash !== fragment(state)) history.pushState(null, '', fragment(state));
+    const url = caseURL(state, view);
+    if (save && location.href !== url.href) history.pushState(null, '', url);
     render();
+  }
+
+  const graphPanel = element('graph-panel');
+  let graph: Promise<(key: GraphCase) => Promise<void>> | undefined;
+  const panels = [
+    { key: 'graph', initial: 'graph-miss' as const, load: async (next: View) => {
+      if (next !== 'graph-grid' && next !== 'graph-miss') return;
+      graph ??= import('./graph-replay').then(({ mountGraph }) => mountGraph(graphPanel, grid, setView));
+      const select = await graph;
+      if (view === next) await select(next);
+    } },
+    { key: 'tickets', initial: 'tickets' as const, load: async () => {
+      const { mountTickets } = await import('./ticket-replay');
+      if (view === 'tickets') await mountTickets(element('tickets-panel'));
+    } },
+    { key: 'planner', initial: 'planner' as const, load: async () => {
+      const { mountPlanner } = await import('./planner-replay');
+      if (view === 'planner') await mountPlanner(element('planner-panel'));
+    } },
+  ];
+
+  function panelKey(next: View | null): string | null {
+    return next === 'graph-grid' || next === 'graph-miss' ? 'graph' : next;
+  }
+
+  function showView(next: View | null, scroll = false): void {
+    if (view === next) return;
+    view = next;
+    for (const entry of panels) {
+      const control = element('open-' + entry.key);
+      const panel = element(entry.key + '-panel');
+      const active = panelKey(next) === entry.key;
+      if (!active && panel.contains(document.activeElement)) control.focus({ preventScroll: true });
+      panel.hidden = !active;
+      control.setAttribute('aria-expanded', String(active));
+      if (active && next) {
+        if (entry.key !== 'graph' || !graph) panel.textContent = 'Loading native output…';
+        void entry.load(next).catch(error => {
+          if (view === next) panel.textContent = error instanceof Error ? error.message : 'Could not load the replay.';
+        }).finally(() => {
+          if (scroll && view === next) followup.scrollIntoView({ block: 'start' });
+        });
+      }
+    }
+    if (scroll && next) followup.scrollIntoView({ block: 'start' });
+  }
+
+  function setView(next: View | null, scroll = false): void {
+    const url = caseURL(state, next);
+    if (location.href !== url.href) history.pushState(null, '', url);
+    showView(next, scroll);
   }
 
   function syncHistory(): void {
     setState(readState(grid), false);
+    showView(readView());
   }
 
-  if (location.hash) history.replaceState(null, '', fragment(state));
+  for (const entry of panels) {
+    element('open-' + entry.key).addEventListener('click', () => {
+      const open = panelKey(view) !== entry.key;
+      setView(open ? entry.initial : null, open);
+    });
+  }
+  const initial = readView();
+  if (location.search || location.hash) history.replaceState(null, '', caseURL(state, initial));
+  showView(initial, true);
   window.addEventListener('popstate', syncHistory);
   window.addEventListener('hashchange', syncHistory);
   range.addEventListener('input', () => setState({ ...state, cutoff: Number(range.value) }, false));
@@ -158,27 +213,28 @@ function openReplay(grid: GridReplay): void {
   element('filter-b').addEventListener('click', () => setState({ ...state, tag: 'B' }));
   repair.addEventListener('click', () => setState({ ...state,
     plan: state.plan === 'exact_post' ? 'exact_filtered' : 'exact_post' }));
-  element('reset').addEventListener('click', () => setState(defaultState(grid)));
+  element('reset').addEventListener('click', () => {
+    showView(null);
+    setState(defaultState(grid));
+  });
   find.addEventListener('click', () => {
     const first = grid.filters[state.tag].targets[0].global_rank;
-    if (first <= grid.k) {
-      setState({ ...state, cutoff: grid.k });
+    if (first <= grid.k || reducedMotion.matches) {
+      setState({ ...state, cutoff: Math.max(first, grid.k) });
       return;
     }
     setState({ ...state, cutoff: first - 1 }, false);
     jumpTimer = window.setTimeout(() => setState({ ...state, cutoff: first }), 520);
   });
   share.addEventListener('click', async () => {
-    const url = new URL(location.href);
-    url.hash = fragment(state);
-    url.search = '';
+    const url = caseURL(state, view);
     try {
       await navigator.clipboard.writeText(url.href);
       share.textContent = 'Link copied';
       element('announcement').textContent = 'Case link copied.';
       window.setTimeout(() => { share.textContent = 'Copy case link'; }, 1400);
     } catch {
-      if (location.hash !== fragment(state)) history.replaceState(null, '', fragment(state));
+      if (location.href !== url.href) history.replaceState(null, '', url);
       element('announcement').textContent = 'The case link is in the browser address bar.';
       share.textContent = 'Link in address bar';
     }
@@ -188,18 +244,6 @@ function openReplay(grid: GridReplay): void {
     results.focus();
     results.scrollIntoView({ block: 'nearest' });
   });
-  revealPanel('graph-entry', 'open-graph', 'graph-panel', async panel => {
-    const { mountGraph } = await import('./graph-replay');
-    await mountGraph(panel, grid, view === 'graph-miss' ? 'graph-miss' : 'graph-grid');
-  }, view === 'graph-miss' || view === 'graph-grid');
-  revealPanel('planner-entry', 'open-planner', 'planner-panel', async panel => {
-    const { mountPlanner } = await import('./planner-replay');
-    await mountPlanner(panel);
-  }, view === 'planner');
-  revealPanel('tickets-entry', 'open-tickets', 'tickets-panel', async panel => {
-    const { mountTickets } = await import('./ticket-replay');
-    await mountTickets(panel);
-  }, view === 'tickets');
   new ResizeObserver(() => drawPlot(canvas, grid, state, visibleHits(grid, state))).observe(canvas);
   render();
   requestAnimationFrame(() => requestAnimationFrame(() => performance.mark('rank241-ready')));

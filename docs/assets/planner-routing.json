@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "reference_report": "ea89a4b341feb2a82970",
+  "runs": [
+    {
+      "preset": "scale",
+      "seed": 241,
+      "run_id": "78ccfeb80bdfa7f69164",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 37,
+        "yield_decision": 963
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    },
+    {
+      "preset": "scale",
+      "seed": 613,
+      "run_id": "6e8a52960b48a38be03b",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 37,
+        "yield_decision": 963
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    },
+    {
+      "preset": "scale",
+      "seed": 997,
+      "run_id": "2d073eab5512f5a28882",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 35,
+        "yield_decision": 965
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    },
+    {
+      "preset": "tickets",
+      "seed": 241,
+      "run_id": "a4e4239e98409cead05c",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 1613,
+        "yield_decision": 697
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    },
+    {
+      "preset": "tickets",
+      "seed": 613,
+      "run_id": "66c74570bb02ab017eab",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 1611,
+        "yield_decision": 699
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    },
+    {
+      "preset": "tickets",
+      "seed": 997,
+      "run_id": "015d49fda14c263626d7",
+      "stages": {
+        "no_eligible": 0,
+        "small_posting": 0,
+        "first_fill": 1618,
+        "yield_decision": 692
+      },
+      "route_changes": 0,
+      "work_changes": 0
+    }
+  ]
+}

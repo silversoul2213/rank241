@@ -72,3 +72,37 @@ test('shipped synthetic events and both recorded graph cases validate against th
     expect(replay.events.every((row: unknown) => checkEvent(row))).toBe(true);
   }
 });
+
+test('case links preserve the lazy view, discard extras and reset counters on navigation', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('./?view=graph-miss&unused=1#filter=B&cutoff=241&plan=exact_post');
+  const miss = read('serve/rank241/replays/graph-miss.json');
+  const grid = read('serve/rank241/replays/graph-grid.json');
+  await expect(page.locator('#graph-panel')).toHaveAttribute('data-case-id', miss.case.case_id);
+  await page.route('**/replays/graph-grid.json', async route => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await route.continue();
+  });
+  await page.locator('#graph-case').selectOption('graph-grid');
+  await expect(page.locator('#graph-findings')).toBeHidden();
+  await expect(page.locator('#graph-work')).toBeEmpty();
+  await expect(page.locator('#graph-panel')).toHaveAttribute('data-case-id', grid.case.case_id);
+  await page.goBack();
+  await expect(page.locator('#graph-panel')).toHaveAttribute('data-case-id', miss.case.case_id);
+  await page.goForward();
+  await page.reload();
+  await expect(page.locator('#graph-panel')).toHaveAttribute('data-case-id', grid.case.case_id);
+  await expect(page.locator('#graph-step')).toHaveValue('0');
+  await expect(page.locator('#cutoff-value')).toHaveText('241');
+  await page.getByRole('button', { name: 'Copy case link' }).click();
+  const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(copied.pathname).toBe('/rank241/');
+  expect(copied.search).toBe('?view=graph-grid');
+  expect(copied.hash).toBe('#filter=B&cutoff=241&plan=exact_post');
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.locator('#graph-panel')).toBeHidden();
+  await expect(page.locator('#count')).toHaveText('0 / 10 returned');
+  await page.getByRole('link', { name: 'View implementation' }).click();
+  await expect(page.locator('#search-layer')).toContainText('search_layer');
+  expect(new URL(page.url()).pathname).toBe('/rank241/guide/implementation.html');
+});

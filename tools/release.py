@@ -9,6 +9,7 @@ import statistics
 import subprocess
 import sys
 from collections import defaultdict
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -23,7 +24,7 @@ EXAMPLES = ("examples/README.md", "examples/grid-b-40.json", "examples/grid-b-re
             "examples/grid-audit.jsonl", "examples/score-event.json", "schemas/case-v1.json", "schemas/event-v1.json",
             "docs/trace.md")
 EVIDENCE = ("rank-241.webp", "graph-miss.webp", "quality-latency.svg", "depth-cdf.svg",
-            "miss-breakdown.svg", "reference.json", "reference-measurements.csv", "grid-sweep.csv")
+            "miss-breakdown.svg", "reference.json", "reference-measurements.csv", "grid-sweep.csv", "planner-routing.json")
 LICENSES = {
     "ajv": ("8.17.1", "LICENSE"),
     "fast-deep-equal": ("3.1.3", "LICENSE"),
@@ -54,6 +55,35 @@ def archive(path, root, files):
             output.writestr(info, (root / filename).read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
 
 
+def implementation_page(path):
+    sources = (("search-layer", "src/beam.hpp"), ("compare-lists", "src/debugger.cpp"))
+    code = "\n".join(f'<section id="{anchor}"><h2>{filename}</h2><pre><code>'
+                     f'{escape(Path(filename).read_text(encoding="utf-8"))}</code></pre></section>'
+                     for anchor, filename in sources)
+    path.write_text(f'''<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <title>Rank 241 native implementation</title>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to implementation</a>
+  <header><nav class="frame" aria-label="Project"><a href="../">Rank 241 replay</a>
+    <a href="article.html">Walkthrough</a><a href="#search-layer">Graph traversal</a>
+    <a href="#compare-lists">Missing-ID comparison</a></nav></header>
+  <main class="frame" id="main" tabindex="-1">
+    <h1>Native implementation</h1>
+    <p>The graph replay records the layer search, then compares its shortlist with the exact ranking.</p>
+    {code}
+  </main>
+</body>
+</html>
+''', encoding="utf-8")
+
+
 def prepare():
     guide = PUBLIC / "guide"
     evidence = guide / "evidence"
@@ -69,12 +99,13 @@ def prepare():
     tickets = PUBLIC / "replays/tickets.json"
     if not tickets.exists():
         shutil.copyfile(ASSETS / "ticket-replay.json", tickets)
+    implementation_page(guide / "implementation.html")
     archive(guide / "synthetic-cases.zip", Path.cwd(), EXAMPLES)
 
 
 def site_members():
     required = {"index.html", "guide/article.html", "guide/cases.html", "guide/attribution.html",
-                "guide/style.css", "guide/synthetic-cases.zip"}
+                "guide/style.css", "guide/implementation.html", "guide/synthetic-cases.zip"}
     required.update(f"replays/{name}.json" for name in REPLAYS)
     required.update(f"guide/evidence/{name}" for name in EVIDENCE)
     required.update(f"guide/licenses/{name}.txt" for name in LICENSES)
@@ -182,6 +213,18 @@ def verify_claims():
     assert sum(row["changed"] for row in ref["primary_routing"]) == 0
     article = (PUBLIC / "guide/article.html").read_text(encoding="utf-8")
     readme = Path("README.md").read_text(encoding="utf-8")
+    routing = load(ASSETS / "planner-routing.json")
+    assert routing["reference_report"] == ref["id"]
+    reference = {row["run_id"]: row for row in ref["primary_routing"]}
+    assert {row["run_id"] for row in routing["runs"]} == reference.keys()
+    assert len(routing["runs"]) == len(reference)
+    for row in routing["runs"]:
+        saved = reference[row["run_id"]]
+        assert row["preset"] == saved["preset"] and row["seed"] == saved["seed"]
+        assert sum(row["stages"].values()) == saved["queries"]
+        assert row["route_changes"] == row["work_changes"] == saved["changed"]
+    decisions = sum(row["stages"]["yield_decision"] for row in routing["runs"])
+    assert f"{decisions:,}" in article and f"{decisions:,}" in readme
     for entry in (entry for entry in ref["primary"] if entry["seed"] == 241):
         for plan in ("exact", "static", "adaptive"):
             value = f"{entry[plan]['p95_ns'] / 1e6:.3f}"
@@ -189,7 +232,13 @@ def verify_claims():
     reference_run = Path("artifacts/phase-07/report") / ref["id"]
     if reference_run.is_dir():
         for name, sha in ref["sha256"].items():
-            assert digest(reference_run / name) == sha, name
+            if name != "ticket-replay.json":
+                assert digest(reference_run / name) == sha, name
+        regenerated = load(reference_run / "ticket-replay.json")
+        native_case = load(reference_run / "ticket-case/case.json")
+        # The local case digest includes the source revision. The curated export keeps its original ID.
+        assert regenerated.pop("case_id") == native_case["case_id"]
+        assert regenerated == {key: value for key, value in ticket.items() if key != "case_id"}
 
 
 def verify_examples():
@@ -210,6 +259,13 @@ def verify_examples():
     event = load("examples/score-event.json")
     events = (Path("artifacts/phase-04/graph-grid/events.jsonl").read_text().splitlines())
     assert event == json.loads(events[event["seq"] - 1])
+    audit = output / "audit"
+    subprocess.run((*base, "audit", "--fixture", "grid", "--input", "examples/grid-audit.jsonl",
+                    "--out", str(audit)), check=True, stdout=subprocess.DEVNULL)
+    external, cutoff, repaired = (json.loads(row) for row in (audit / "audit.jsonl").read_text().splitlines())
+    assert not external["verified"] and external["actual_external_cause"] == "unknown" and external["replay_command"]
+    assert cutoff["fill"] == cutoff["recall"] == 0 and cutoff["exact_depth"] == 300
+    assert repaired["fill"] == repaired["recall"] == 1
 
 
 def verify_media():

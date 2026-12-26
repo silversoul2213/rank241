@@ -11,7 +11,7 @@
   <body>
     <a class="skip" href="#results">Skip to results</a>
     <header class="masthead frame">
-      <div class="wordmark"><span class="mark" aria-hidden="true"></span>Rank 241</div>
+      <div class="wordmark">Rank 241</div>
       <div class="header-actions">
         <button id="reset" type="button" class="quiet">Reset</button>
         <button id="share" type="button" class="button secondary">Copy case link</button>
@@ -19,19 +19,17 @@
     </header>
     <main class="frame">
       <section class="intro" aria-labelledby="title">
-        <p class="eyebrow"><span></span>Synthetic grid <span class="divider" aria-hidden="true">/</span> Exact ranking replay</p>
-        <h1 id="title"><span id="headline-count">…</span> matches.<br>Why did search return zero?</h1>
-        <p class="lede">Move the cutoff to see when a match reaches the results.</p>
+        <h1 id="title"><span id="headline-count">…</span> records match.<br>Why did search return zero?</h1>
       </section>
       <p id="loading" role="status">Loading the native grid replay…</p>
       <section class="workspace" id="workspace" aria-label="Grid experiment" hidden>
         <figure class="map panel">
           <div class="panel-head">
             <div>
-              <h2>Query neighborhood</h2>
+              <h2>Synthetic grid · exact ranking replay</h2>
               <p>Squared Euclidean distance</p>
             </div>
-            <div class="coordinate" id="query-coordinate"></div>
+            <div class="coordinate" id="query-coordinate" aria-label="Query coordinates"></div>
           </div>
           <div class="plot">
             <canvas id="map-canvas" aria-hidden="true"></canvas>
@@ -39,11 +37,19 @@
           <figcaption class="legend">
             <span><i class="glyph query-glyph" aria-hidden="true"></i> Query</span>
             <span><i class="glyph eligible-glyph" aria-hidden="true"></i> Eligible points</span>
-            <span><i class="glyph candidate-glyph" aria-hidden="true"></i> Retained</span>
+            <span><i class="glyph candidate-glyph" aria-hidden="true"></i> <span id="candidate-legend">Shortlisted</span></span>
             <span><i class="glyph hit-glyph" aria-hidden="true"></i> Returned</span>
           </figcaption>
         </figure>
         <section class="controls panel" aria-label="Filter, cutoff and results">
+          <section id="results" class="results" tabindex="-1" aria-labelledby="results-title">
+            <div class="results-head">
+              <h2 id="results-title">Results</h2>
+              <p id="count" aria-live="polite"></p>
+            </div>
+            <ol id="slots" class="slots" aria-label="Result slots"></ol>
+            <p id="explanation"></p>
+          </section>
           <fieldset class="filter-controls">
             <legend>Filter</legend>
             <div class="segments">
@@ -55,8 +61,8 @@
 
           <div class="cutoff">
             <div class="cutoff-heading">
-              <label for="cutoff">Global cutoff</label>
-              <output id="cutoff-value" for="cutoff"></output>
+              <label for="cutoff" id="cutoff-label">Shortlist cutoff</label>
+              <span class="cutoff-readout"><output id="cutoff-value" for="cutoff"></output> <span id="cutoff-unit">retained</span></span>
             </div>
             <div class="slider-row">
               <button type="button" id="step-back" class="step" aria-label="Decrease cutoff">−</button>
@@ -64,22 +70,12 @@
               <button type="button" id="step-forward" class="step" aria-label="Increase cutoff">+</button>
             </div>
             <div id="rank-ruler" class="rank-ruler" aria-hidden="true"></div>
-            <p id="range-explanation">Number retained before applying the filter.</p>
-          </div>
-
-          <div class="primary-actions">
-            <button id="find-first" type="button" class="button primary">Find first match</button>
-            <button id="repair" type="button" class="button secondary" aria-pressed="false">Filter first</button>
-          </div>
-
-          <section id="results" class="results" tabindex="-1" aria-labelledby="results-title">
-            <div class="results-head">
-              <h2 id="results-title">Results</h2>
-              <p id="count" aria-live="polite"></p>
+            <div class="primary-actions">
+              <button id="find-first" type="button" class="button primary">Find first match</button>
+              <button id="repair" type="button" class="button secondary" aria-pressed="false">Filter first</button>
             </div>
-            <ol id="slots" class="slots" aria-label="Result slots"></ol>
-            <p id="explanation"></p>
-          </section>
+            <p id="range-explanation"></p>
+          </div>
         </section>
       </section>
       <section id="details" class="detail-grid" aria-label="Replay details" hidden>
@@ -89,28 +85,24 @@
           <p id="posting-detail"></p>
         </details>
         <details class="panel">
-          <summary>Text view and local command</summary>
+          <summary>Reproduce locally</summary>
           <p id="text-view"></p>
           <p>From the repository root after <code>make build fixtures</code>, run</p>
           <pre id="reproduce"></pre>
         </details>
       </section>
-      <section class="graph-entry" id="graph-entry" aria-labelledby="graph-label" hidden>
-        <h2 id="graph-label" class="sr-only">Graph replay</h2>
-        <button class="button secondary" id="open-graph" type="button" aria-expanded="false" aria-controls="graph-panel">How the graph searched</button>
-        <section class="panel" id="graph-panel" aria-label="Recorded graph search" hidden></section>
-      </section>
-      <section class="graph-entry" id="planner-entry" aria-labelledby="planner-label" hidden>
-        <h2 id="planner-label" class="sr-only">Plan comparison</h2>
-        <button class="button secondary" id="open-planner" type="button" aria-expanded="false" aria-controls="planner-panel">Compare planner work</button>
-        <section class="panel" id="planner-panel" aria-label="Recorded plan comparison" hidden></section>
-      </section>
-      <section class="graph-entry" id="tickets-entry" aria-labelledby="tickets-label" hidden>
-        <h2 id="tickets-label" class="sr-only">Ticket replay</h2>
-        <button class="button secondary" id="open-tickets" type="button" aria-expanded="false" aria-controls="tickets-panel">Real text</button>
-        <section class="panel" id="tickets-panel" aria-label="Held-out ticket query" hidden></section>
+      <section class="followup" id="followup" aria-label="More search cases" hidden>
+        <div class="case-buttons">
+          <button class="button secondary" id="open-graph" type="button" aria-expanded="false" aria-controls="graph-panel">How the graph searched</button>
+          <button class="button secondary" id="open-tickets" type="button" aria-expanded="false" aria-controls="tickets-panel">Real text</button>
+          <button class="button secondary" id="open-planner" type="button" aria-expanded="false" aria-controls="planner-panel">Compare planner work</button>
+        </div>
+        <section class="panel case-panel" id="graph-panel" aria-label="Recorded graph search" hidden></section>
+        <section class="panel case-panel" id="tickets-panel" aria-label="Held-out ticket query" hidden></section>
+        <section class="panel case-panel" id="planner-panel" aria-label="Recorded plan comparison" hidden></section>
       </section>
       <nav class="guide-nav" aria-label="Project guide">
+        <a href="./guide/implementation.html#search-layer">View implementation</a>
         <a href="./guide/article.html">Read the illustrated walkthrough</a>
         <a href="./guide/cases.html">Browse the case gallery</a>
       </nav>
@@ -122,11 +114,23 @@
         <label>Case <select id="graph-case"><option value="graph-grid">Grid B cutoff</option>
           <option value="graph-miss">Smoke graph miss</option></select></label>
       </header>
-      <div id="graph-layout">
+      <p id="graph-status" role="status" hidden></p>
+      <div id="graph-findings" hidden>
+        <label>Exact target <select id="graph-target"></select></label>
+        <p id="graph-target-evidence" aria-live="polite"></p>
+        <dl class="target-facts">
+          <div><dt>Exact global rank</dt><dd id="graph-rank"></dd></div>
+          <div><dt>In exact shortlist</dt><dd id="graph-prefix"></dd></div>
+          <div><dt>HNSW scored at layer 0</dt><dd id="graph-scored"></dd></div>
+          <div><dt>Filter-first result</dt><dd id="graph-repair"></dd></div>
+        </dl>
+      </div>
+      <div id="graph-layout" hidden>
         <div>
           <p class="graph-controls"><label>Layer <select id="graph-layer"></select></label>
             <button class="step" id="graph-prev" type="button" aria-label="Previous event">−</button>
             <button class="step" id="graph-next" type="button" aria-label="Next event">+</button>
+            <button class="button secondary" id="graph-replay" type="button" title="Return to the first recorded event">Replay</button>
             <button class="button secondary" id="graph-end" type="button">Skip to final event</button></p>
           <label for="graph-step">Recorded event</label>
           <input type="range" id="graph-step" min="0" step="1" aria-describedby="graph-event">
@@ -134,8 +138,6 @@
           <canvas id="graph-canvas" aria-hidden="true"></canvas>
         </div>
         <div id="graph-targets">
-          <label>Exact target <select id="graph-target"></select></label>
-          <p id="graph-target-evidence" aria-live="polite"></p>
           <table aria-label="Exact targets and shortlist membership">
             <thead><tr><th scope="col">ID</th><th scope="col">Rank</th><th scope="col">Exact prefix</th>
               <th scope="col">Graph list</th><th scope="col">Returned</th></tr></thead>
@@ -143,7 +145,7 @@
           </table>
         </div>
       </div>
-      <details><summary>Run this search locally</summary><pre id="graph-command"></pre></details>
+      <details id="graph-reproduce" hidden><summary>Reproduce locally</summary><pre id="graph-command"></pre></details>
     </template>
     <template id="tickets-template">
       <header class="graph-head">

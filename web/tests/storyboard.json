@@ -1,18 +1,24 @@
 {
   "captions": {
-    "opening": "100 match. Search returned zero.",
-    "near": "Filter A keeps 1%. All ten slots fill.",
-    "offset": "Filter B keeps 1%. The same cutoff returns zero.",
-    "before": "Keep 240 globally. The results are still empty.",
-    "first": "The first match was 241st. ID 4958.",
-    "full": "The tenth match arrives at cutoff 300.",
-    "repair": "Filter first. Score 100 postings and recover all ten.",
-    "graph-grid": "Did the graph miss it, or did the cutoff? Recorded trace, slowed.",
-    "graph-miss": "This time the graph missed ID 2645, exact rank nine.",
-    "ticket": "On this held-out ticket, cutoff 10 returned five.",
-    "end": "Try the case. Change the cutoff."
+    "opening": "100 records match. Search returned zero.",
+    "near": "Same query. Filter A also matches 100 and returns ten.",
+    "offset": "Filter B leaves all ten slots empty at cutoff 40.",
+    "scrub-120": "Widen the exact shortlist.",
+    "scrub-200": "Widen the exact shortlist.",
+    "before": "At cutoff 240, the ten slots are still empty.",
+    "first": "At rank 241, ID 4958 takes the first slot.",
+    "scrub-270": "Keep going toward the tenth match.",
+    "full": "At cutoff 300, ID 5059 fills the tenth slot.",
+    "reset-cutoff": "Return to cutoff 40.",
+    "repair": "Filter first. Score 100 eligible points and recover all ten.",
+    "graph-grid": "Recorded HNSW trace. The exact cutoff also loses the grid target.",
+    "graph-miss": "ID 2645 ranks ninth. HNSW never scored it at layer zero.",
+    "ticket": "One held-out BANKING77 query returned five of ten.",
+    "finding": "Exact postings had lower p95 on both held-out slices.",
+    "end": "Run the replay from a checkout."
   },
-  "main": [["opening", 3], ["near", 2.5], ["offset", 2.5], ["before", 2], ["first", 4],
-           ["full", 3], ["repair", 3], ["graph-grid", 3], ["graph-miss", 4], ["ticket", 7], ["end", 6]],
-  "loop": [["opening", 3], ["near", 2], ["offset", 2], ["before", 2], ["first", 3], ["repair", 2]]
+  "main": [["opening", 3], ["near", 2], ["offset", 2], ["before", 2], ["first", 4],
+           ["full", 3], ["repair", 3], ["graph-grid", 3], ["graph-miss", 5], ["ticket", 4], ["finding", 5], ["end", 4]],
+  "loop": [["opening", 3], ["scrub-120", 0.36], ["scrub-200", 0.36], ["before", 1.16], ["first", 2.12],
+           ["scrub-270", 0.4], ["full", 2.6], ["reset-cutoff", 1], ["repair", 4]]
 }

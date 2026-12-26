@@ -22,9 +22,11 @@ build/release/rank241 audit --fixture grid --input examples/grid-audit.jsonl --o
 make crash-demo
 ```
 
-The first input row records an observed empty result. With no external snapshot
-or candidate history, the audit leaves the external cause unknown and emits a
-local rerun. The second row measures native plans. Read `out/grid-audit/audit.jsonl`
-and use the emitted reproduction command. For your own dataset, use the `--db`
-option with a local database and supply a matching snapshot manifest for any
-external comparison. [Audit fields](../docs/trace.md)
+The first input row records an external empty result. The output has
+`verified: false`, `reason: manifest_required` and an unknown external cause.
+Its replay command runs a local synthetic check. The second row runs exact
+post-filtering with recall and fill `0`, and an exact depth of `300`. The
+third scores the B posting and reaches recall and fill `1`. Read
+`out/grid-audit/audit.jsonl` for the three rows and reproduction commands.
+For your own dataset, use `--db` and supply a matching snapshot manifest for
+any external comparison. [Audit fields](../docs/trace.md)

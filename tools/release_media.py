@@ -8,7 +8,7 @@ from pathlib import Path
 from release import OUT, archive, digest, load, record
 
 SIZE = {"desktop": (1920, 1080), "portrait": (1080, 1350)}
-LENGTH = {"main": 40, "loop": 14}
+LENGTH = {"main": 40, "loop": 15}
 
 
 def ffmpeg(*arguments):
@@ -44,7 +44,7 @@ def encode(mode, size, cues, media):
     return output
 
 
-def inspect(output, mode, size):
+def inspect(output, mode, size, cues):
     raw = subprocess.check_output(("ffprobe", "-v", "error", "-of", "json", "-show_streams", "-show_format", str(output)))
     probe = json.loads(raw)
     stream, = probe["streams"]
@@ -56,11 +56,14 @@ def inspect(output, mode, size):
     ffmpeg("-i", str(output), "-f", "null", "-")
     evidence = OUT / "frame-review"
     evidence.mkdir(exist_ok=True)
-    for key, second in (("first", .1), ("middle", duration / 2), ("last", duration - .3)):
+    elapsed = 0
+    for key, seconds in cues:
+        second = elapsed + seconds / 2
         ffmpeg("-y", "-ss", str(second), "-i", str(output), "-frames:v", "1",
                str(evidence / f"{mode}-{size}-{key}.png"))
+        elapsed += seconds
     return {"width": width, "height": height, "seconds": duration, "video_frames": int(stream["nb_frames"]),
-            "audio_streams": 0, "sha256": digest(output), "bytes": output.stat().st_size}
+            "codec": stream["codec_name"], "audio_streams": 0, "sha256": digest(output), "bytes": output.stat().st_size}
 
 
 def main():
@@ -73,13 +76,13 @@ def main():
     clips = {}
     for mode, duration in LENGTH.items():
         cues = storyboard[mode]
-        assert sum(seconds for _, seconds in cues) == duration
+        assert round(sum(seconds for _, seconds in cues), 2) == duration
         subtitle = media / f"{mode}.vtt"
         subtitle.write_text(captions(cues, storyboard["captions"]), encoding="utf-8")
         files.append(subtitle.name)
         for size in SIZE:
             video = encode(mode, size, cues, media)
-            clips[video.name] = inspect(video, mode, size)
+            clips[video.name] = inspect(video, mode, size, cues)
             files.append(video.name)
     for size in SIZE:
         poster = media / f"poster-{size}.png"

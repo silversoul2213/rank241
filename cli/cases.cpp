@@ -315,7 +315,7 @@ Json check_command(Session& session, const std::filesystem::path& directory) {
     const bool graph = needs_graph(session.collection, query);
     const auto fingerprint = graph ? Json(session.graph().fingerprint(session.collection)) : Json(nullptr);
     const bool graph_changed = fingerprint != manifest.at("graph_fingerprint");
-    if ((graph && graph_config_json(session.config) != manifest.at("graph_config")) || (replay && graph_changed)) {
+    if (replay && (graph_changed || (graph && graph_config_json(session.config) != manifest.at("graph_config")))) {
         throw Failure("stale_graph", "Graph configuration or replay fingerprint changed", 4);
     }
     const auto& saved_trace = manifest.at("trace");

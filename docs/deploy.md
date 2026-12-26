@@ -17,8 +17,10 @@ python3.12 -m pip download --require-hashes --only-binary=:all: -r tools/core.lo
 PIP_NO_INDEX=1 PIP_FIND_LINKS=wheelhouse make setup-core
 ```
 
-After browser setup, `make web-build` produces `web/dist`. Start an offline
-production preview using the standard library.
+For replay alone, `npm --prefix web ci --no-fund --no-audit` installs the
+locked dependencies. `make setup-web` also installs Playwright Chromium for
+the browser tests and recording. `make web-build` produces `web/dist`. Start
+an offline production preview using the standard library.
 
 ```sh
 python3.12 -m http.server 4173 --bind 127.0.0.1 --directory web/dist
@@ -40,9 +42,8 @@ separate media ZIP contains silent MP4s, captions, posters and a transcript.
 The case gallery also links a smaller archive of synthetic request examples
 and JSON schemas.
 
-The proposed GitHub repository name is `silversoul2213/rank241`. The public API
-returned HTTP 404 on 24 December 2026. Verify reservation and select the public
-URL in the owner's account before inserting any public links.
+The repository and site URLs are pending owner review. The loopback addresses
+above are usable while the local server runs.
 
 After owner authorization, upload the contents of the tested static ZIP to a
 static host as its deployment root. On a repository subpath, keep the output

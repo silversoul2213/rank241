@@ -34,11 +34,45 @@ def test_audit(cli, reference):
                        "--manifest", mismatched)
     assert mismatch["snapshot_mismatches"] == mismatch["unverified"] == 2
     assert not mismatch["verified"] and mismatch["worst"] is None
+    unverified = json.loads((OUT / "mismatch" / "audit.jsonl").read_text().splitlines()[0])
+    assert unverified["exact_depth"] is None and unverified["replay_command"]
     duplicate = OUT / "duplicate-queries.jsonl"
     write_lines(duplicate, [query, query])
     error = cli_run(cli, "audit", "--fixture", "grid", "--input", duplicate, "--out", OUT / "duplicate",
                     "--manifest", manifest, code=2)
     assert error["code"] == "invalid_query_id" and error["line"] == 2 and error["committed_prefix"] == 1
+    overflow = OUT / "overfilled.jsonl"
+    write_lines(overflow, [{**query, "k": 1, "returned_ids": [4958, 5058]}])
+    error = cli_run(cli, "audit", "--fixture", "grid", "--input", overflow, "--out", OUT / "overflow",
+                    "--manifest", manifest, code=2)
+    assert error["code"] == "invalid_ids" and error["line"] == 1 and error["committed_prefix"] == 0
+
+
+def test_graph_quality(cli):
+    query = {"vector": [0, 0], "tag": "tie", "k": 1, "limit": 3, "ef_search": 3, "plan": "graph_post"}
+    export(cli, "tiny-quality", "tiny", query, "--assert", "quality")
+    checked_quality = checked(cli, "tiny-quality", "tiny", 0, "--seed", "997")
+    assert checked_quality["graph_changed"] and checked_quality["recall"] == checked_quality["fill"] == 1
+
+
+def test_target_stages(cli):
+    # All four outcomes for the same eligible ID come from changing native breadth at fixed L.
+    for breadth, state, events in (
+        (10, "never_scored", set()),
+        (160, "scored_not_admitted", {"score", "reject"}),
+        (240, "evicted", {"score", "admit", "evict"}),
+        (250, "outside_final_limit", {"score", "admit"}),
+    ):
+        name = f"grid-breadth-{breadth}"
+        query = {**grid_graph_query(), "limit": 10, "ef_search": breadth}
+        manifest = export(cli, name, "grid", query)
+        target = next(target for target in manifest["targets"] if target["id"] == 4958)
+        assert target["trace_state"] == state and not target["in_prefix"] and not target["returned"]
+        assert not manifest["trace"]["truncated"]
+        recorded = (json.loads(line) for line in (OUT / name / "events.jsonl").read_text().splitlines())
+        decisions = {row["event"] for row in recorded if row.get("id") == 4958 and row["layer"] == 0
+                     and row["event"] in {"score", "admit", "reject", "evict"}}
+        assert decisions == events, (breadth, decisions)
 
 
 def main():
@@ -46,7 +80,9 @@ def main():
     grid, miss = pack(cli)
     assert len(grid["exact_ids"]) == 10 and grid["observed_ids"] == []
     assert all(target["cause"] == "exact_prefix_loss" for target in grid["targets"])
+    assert grid["result"]["plan_used"] == "graph_post" and grid["result"]["counters"]["attempts"] == 1
     assert any(target["cause"] == "graph_shortlist_miss" for target in miss["targets"])
+    assert miss["fill"] == 1 and miss["recall"] < 1
     assert checked(cli, "graph-grid")["ok"] and checked(cli, "graph-miss", "smoke")["ok"]
     assert checked(cli, "graph-grid", "grid", 4, "--seed", "997")["code"] == "stale_graph"
 
@@ -64,6 +100,7 @@ def main():
     assert truncated["observed_ids"] == grid["observed_ids"] and truncated["result"]["counters"] == grid["result"]["counters"]
     assert all(target["trace_state"] == "unknown" and target["scored_upper"] is None
                for target in truncated["targets"])
+    assert checked(cli, "truncated")["ok"]
     rows = Path("fixtures/grid.jsonl").read_text().splitlines()
     changed = OUT / "changed-grid.jsonl"
     first = json.loads(rows[0])
@@ -81,6 +118,8 @@ def main():
         result = subprocess.run(["sh", "-c", case["reproduce"]], capture_output=True, text=True, check=True)
         assert [hit["id"] for hit in json.loads(result.stdout)["hits"]] == case["observed_ids"]
     test_audit(cli, broken)
+    test_graph_quality(cli)
+    test_target_stages(cli)
     print("Native graph and exact cases replayed. Bad quality exited 4, and the repaired case passed.")
     print("Trace truncation, stale corpus, schema, reproduction commands and external history checks passed.")
 

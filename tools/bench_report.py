@@ -218,6 +218,8 @@ def write_report(report, frozen, table, ticket, losing, routing, controls, verif
     worst_estimate = 10 * (frozen["choice"]["initial_limit"] + 2)
     lines += ["", f"Plans differed in outcome or recorded work for {changed:,} of {pairs:,} query-and-seed pairs "
               f"on the two primary slices. [Run manifest](manifest.json)"]
+    lines += ["", "[Launch routing audit of the recorded reference runs]"
+              "(../../../../docs/evidence/07.md#launch-routing-audit)"]
     if not changed and min(row["min_eligible"] for row in routing) > worst_estimate and frozen["maximum"] >= worst_estimate:
         lines += ["", f"With starting L={frozen['choice']['initial_limit']} and k=10, a nonempty first shortlist "
                   f"caps the smoothed estimate at {worst_estimate}, below the smallest primary posting and the retry cap. "

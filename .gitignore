@@ -12,6 +12,7 @@
 /web/playwright-report/
 /web/public/replays/
 /web/public/guide/evidence/
+/web/public/guide/implementation.html
 /web/public/guide/licenses/
 /web/public/guide/synthetic-cases.zip
 /fixtures/*.jsonl

@@ -280,6 +280,28 @@ def persistent_commands(cli, template):
         assert json.loads(replay.stdout)["hits"] == result["hits"]
 
 
+def reopened_versions(cli, template):
+    with tempfile.TemporaryDirectory(prefix="reopened versions ", dir=OUT) as directory:
+        database = Path(directory) / "database"
+        shutil.copytree(template, database)
+        cli_run(cli, "batch", "--db", database, "--input", "-", operations=[
+            u(9, 0, 0, "old"), u(11, 2, 0, "deleted"),
+        ])
+        cli_run(cli, "batch", "--db", database, "--input", "-", operations=[u(9, 3, 0, "new"), e(11)])
+        for checkpointed in (False, True):
+            if checkpointed:
+                cli_run(cli, "checkpoint", "--db", database)
+            state, stats = examine(cli, database, {9, 11})
+            assert state == ({9: ([3.0, 0.0], ["new"])}, 4) and stats["dead"] == 0
+            query = {"op": "query", "vector": [0, 0], "k": 2}
+            responses = cli_run(cli, "batch", "--db", database, "--input", "-", operations=[
+                {**query, "tag": "old"}, {**query, "tag": "deleted"},
+                {**query, "plan": "graph_post", "limit": 2, "ef_search": 3},
+            ])
+            assert all(row["eligible_count"] == 0 and row["hits"] == [] for row in responses[:2])
+            assert [(hit["id"], hit["distance"]) for hit in responses[2]["hits"]] == [(9, 9.0)]
+
+
 def main():
     cli = sys.argv[1]
     worker = Path(cli).with_name("rank241_crash_worker")
@@ -296,6 +318,7 @@ def main():
             return
         bytes_tested = corruptions(cli, worker, template)
         persistent_commands(cli, template)
+        reopened_versions(cli, template)
         stats = rebuild_observations(cli, template)
         evidence = {"platform": platform.platform(), "boundaries": dict(Counter(row["boundary"] for row in trials)),
                     "restart_trials": len(trials), "final_record_truncations": bytes_tested, "rebuild": stats}

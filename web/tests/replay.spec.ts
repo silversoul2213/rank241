@@ -40,14 +40,17 @@ test('opening state, every cutoff, switch, filter-first, history and copy', asyn
   await page.getByRole('button', { name: 'Find first match' }).click();
   await expect(page.locator('#cutoff-value')).toHaveText('240');
   await verify(page, { tag: 'B', cutoff: 241, plan: 'exact_post' });
-  for (const cutoff of [40, 240, 241, 250, 299, 300]) {
+  for (const [cutoff, hits] of [[40, 0], [240, 0], [241, 1], [250, 4], [299, 9], [300, 10]]) {
     await setCutoff(page, cutoff);
     await verify(page, { tag: 'B', cutoff, plan: 'exact_post' });
+    await expect(page.locator('#slots .hit')).toHaveCount(hits);
   }
 
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  const coordinate = await page.locator('#query-coordinate').textContent();
   await page.getByRole('button', { name: 'A Near query' }).click();
   await verify(page, { tag: 'A', cutoff: 40, plan: 'exact_post' });
+  await expect(page.locator('#query-coordinate')).toHaveText(coordinate!);
   await page.getByRole('button', { name: 'B Offset cluster' }).click();
   await page.getByRole('button', { name: 'Filter first' }).click();
   await verify(page, { tag: 'B', cutoff: 40, plan: 'exact_filtered' });
@@ -62,10 +65,18 @@ test('opening state, every cutoff, switch, filter-first, history and copy', asyn
   await page.getByRole('button', { name: 'Copy case link' }).click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(copied).hash).toBe('#filter=B&cutoff=40&plan=exact_filtered');
-  await page.getByText('Text view and local command').click();
+  await page.getByText('Reproduce locally', { exact: true }).click();
   await expect(page.locator('#text-view')).toContainText('4958 (rank 241)');
   await expect(page.locator('#reproduce')).toContainText('"plan":"exact_filtered"');
   expect(errors).toEqual([]);
+});
+
+test('reduced-motion reveal reaches rank 241 without an intermediate delay', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Find first match' }).click();
+  await verify(page, { tag: 'B', cutoff: 241, plan: 'exact_post' });
+  await expect(page.getByRole('button', { name: 'Find first match' })).toBeFocused();
 });
 
 test('native keyboard controls and allowlisted deep links', async ({ page }) => {
